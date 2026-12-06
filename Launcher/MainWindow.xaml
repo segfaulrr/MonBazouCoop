@@ -75,7 +75,7 @@
                         <Border Style="{StaticResource GlassCard}">
                             <StackPanel>
                                 <TextBlock Text="ОБНОВЛЕНИЯ (GITHUB OTA)" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,8"/>
-                                <TextBlock Text="Скачивает свежий MonBazouCoop.dll напрямую из репозитория mivaplay2/MonBazouCoop." FontSize="12" Foreground="#AEB6C4" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                <TextBlock Text="Скачивает свежий MonBazouCoop.dll напрямую из репозитория segfaulrr/MonBazouCoop." FontSize="12" Foreground="#AEB6C4" TextWrapping="Wrap" Margin="0,0,0,12"/>
                                 <Button x:Name="UpdateBtn" Content="Проверить и обновить" Style="{StaticResource SecondaryBtn}" Height="36" Click="CheckOta_Click" Margin="0,0,0,10"/>
                                 <TextBlock x:Name="OtaStatusText" Text="Нажми, чтобы проверить обновления на GitHub." FontSize="11.5" Foreground="#93C5FD" TextWrapping="Wrap"/>
                             </StackPanel>

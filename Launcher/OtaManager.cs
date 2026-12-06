@@ -16,7 +16,7 @@ namespace MonBazouCoopLauncher
     public static class OtaManager
     {
         public const string CurrentVersion = "1.4.0";
-        public const string DefaultManifestUrl = "https://raw.githubusercontent.com/mivaplay2/MonBazouCoop/main/ota.json";
+        public const string DefaultManifestUrl = "https://raw.githubusercontent.com/segfaulrr/MonBazouCoop/main/ota.json";
 
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
