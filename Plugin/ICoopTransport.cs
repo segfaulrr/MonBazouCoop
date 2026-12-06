@@ -14,15 +14,20 @@ namespace MonBazouCoop
         ConcurrentQueue<int> IncomingGiftCash { get; }
         ConcurrentQueue<(int hour, int minute, int cash)> IncomingWorldSync { get; }
         ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; }
+        ConcurrentQueue<bool> IncomingWakeUps { get; }
 
         void Start(CoopConfig cfg);
         void Stop();
         void Tick(CoopConfig cfg, float now);
 
-        void SendPlayerState(string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running, int vehIdx, string holding);
+        void SendPlayerState(
+            string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
+            int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
+            bool hasBag, Vector3 bagPos, float bagYaw);
         void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer);
         void SendWorldSync(int hour, int minute, int cash);
         void SendChat(string text);
         void SendGiftCash(int amount);
+        void SendWakeUp();
     }
 }

@@ -8,14 +8,14 @@ namespace MonBazouCoopLauncher
 {
     public class OtaManifest
     {
-        public string Version { get; set; } = "1.4.0";
+        public string Version { get; set; } = "1.5.0";
         public string PluginUrl { get; set; } = "";
         public string Notes { get; set; } = "";
     }
 
     public static class OtaManager
     {
-        public const string CurrentVersion = "1.4.0";
+        public const string CurrentVersion = "1.5.0";
         public const string DefaultManifestUrl = "https://raw.githubusercontent.com/segfaulrr/MonBazouCoop/main/ota.json";
 
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };

@@ -13,7 +13,16 @@ namespace MonBazouCoop
         WorldSync = 5,
         Chat = 6,
         GiftCash = 7,
-        Bye = 8
+        Bye = 8,
+        WakeUp = 9
+    }
+
+    public enum PlayerPoseMode : byte
+    {
+        Idle = 0,
+        Walking = 1,
+        Sitting = 2,
+        Lying = 3
     }
 
     public struct RemotePlayerState
@@ -26,6 +35,12 @@ namespace MonBazouCoop
         public bool IsRunning;
         public int VehicleIndex;
         public string HoldingItemName;
+        public byte Pose;         // PlayerPoseMode
+        public byte HoldingMode;  // 0 = none, 1 = 1-hand small, 2 = 2-hand big
+        public bool IsSleeping;
+        public bool HasBag;
+        public Vector3 BagPos;
+        public float BagYaw;
         public float LastUpdateTime;
     }
 
@@ -53,7 +68,10 @@ namespace MonBazouCoop
             return ms.ToArray();
         }
 
-        public static byte[] BuildPlayerState(string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running, int vehIdx, string holding)
+        public static byte[] BuildPlayerState(
+            string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
+            int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
+            bool hasBag, Vector3 bagPos, float bagYaw)
         {
             using var ms = new MemoryStream();
             using var bw = new BinaryWriter(ms, Encoding.UTF8);
@@ -66,7 +84,35 @@ namespace MonBazouCoop
             bw.Write(running);
             bw.Write(vehIdx);
             bw.Write(holding ?? "");
+            bw.Write(pose);
+            bw.Write(holdMode);
+            bw.Write(sleeping);
+            bw.Write(hasBag);
+            bw.Write(bagPos.x); bw.Write(bagPos.y); bw.Write(bagPos.z);
+            bw.Write(bagYaw);
             return ms.ToArray();
+        }
+
+        public static RemotePlayerState ReadPlayerState(BinaryReader br, float now)
+        {
+            return new RemotePlayerState
+            {
+                Name = br.ReadString(),
+                Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                Yaw = br.ReadSingle(),
+                Pitch = br.ReadSingle(),
+                IsCrouch = br.ReadBoolean(),
+                IsRunning = br.ReadBoolean(),
+                VehicleIndex = br.ReadInt32(),
+                HoldingItemName = br.ReadString(),
+                Pose = br.ReadByte(),
+                HoldingMode = br.ReadByte(),
+                IsSleeping = br.ReadBoolean(),
+                HasBag = br.ReadBoolean(),
+                BagPos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                BagYaw = br.ReadSingle(),
+                LastUpdateTime = now
+            };
         }
 
         public static byte[] BuildVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)

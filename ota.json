@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "pluginUrl": "https://raw.githubusercontent.com/segfaulrr/MonBazouCoop/main/Dist/ModFiles/BepInEx/plugins/MonBazouCoop.dll",
-  "notes": "Steam P2P (Spacewar/SteamTools) + UDP + AutoJoinWorld + WPF Launcher"
+  "notes": "Auto poses (Idle/Walk/Sit/Lie), Blender sleeping bags & coop sleep, 1-hand/2-hand IK holding"
 }

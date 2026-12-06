@@ -41,6 +41,7 @@ namespace MonBazouCoop
         public ConcurrentQueue<int> IncomingGiftCash { get; } = new ConcurrentQueue<int>();
         public ConcurrentQueue<(int hour, int minute, int cash)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int)>();
         public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
+        public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
 
         public static bool EnsureSteamInitialized()
         {
@@ -274,19 +275,12 @@ namespace MonBazouCoop
                     break;
 
                 case PacketType.PlayerState:
-                    RemotePlayer = new RemotePlayerState
-                    {
-                        Name = br.ReadString(),
-                        Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
-                        Yaw = br.ReadSingle(),
-                        Pitch = br.ReadSingle(),
-                        IsCrouch = br.ReadBoolean(),
-                        IsRunning = br.ReadBoolean(),
-                        VehicleIndex = br.ReadInt32(),
-                        HoldingItemName = br.ReadString(),
-                        LastUpdateTime = Time.unscaledTime
-                    };
+                    RemotePlayer = CoopPackets.ReadPlayerState(br, Time.unscaledTime);
                     HasRemotePlayer = true;
+                    break;
+
+                case PacketType.WakeUp:
+                    IncomingWakeUps.Enqueue(true);
                     break;
 
                 case PacketType.VehicleState:
@@ -333,8 +327,11 @@ namespace MonBazouCoop
             catch { }
         }
 
-        public void SendPlayerState(string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running, int vehIdx, string holding)
-            => SendRaw(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding), false);
+        public void SendPlayerState(
+            string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
+            int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
+            bool hasBag, Vector3 bagPos, float bagYaw)
+            => SendRaw(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding, pose, holdMode, sleeping, hasBag, bagPos, bagYaw), false);
 
         public void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
             => SendRaw(CoopPackets.BuildVehicleState(idx, pos, rot, vel, engine, steer), false);
@@ -347,5 +344,8 @@ namespace MonBazouCoop
 
         public void SendGiftCash(int amount)
             => SendRaw(CoopPackets.BuildGiftCash(amount), true);
+
+        public void SendWakeUp()
+            => SendRaw(CoopPackets.BuildSimple(PacketType.WakeUp), true);
     }
 }

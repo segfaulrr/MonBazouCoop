@@ -17,6 +17,18 @@ namespace MonBazouCoop
         private readonly List<NWH.Vehicle> _vehicles = new List<NWH.Vehicle>();
         private readonly Dictionary<int, float> _remoteControlTimers = new Dictionary<int, float>();
         private float _nextVehicleScan;
+        private Vector3 _prevLocalPos;
+        private float _prevPosTime;
+        private bool _hasPrevPos;
+
+        public Gameplay GameplayRef => _gameplay;
+
+        public Transform GetLocalPlayerTransform()
+        {
+            if (_gameplay?.PlayerWalking != null) return _gameplay.PlayerWalking.transform;
+            if (_gameplay?.Player != null) return _gameplay.Player.transform;
+            return null;
+        }
 
         public void Reset()
         {
@@ -98,8 +110,10 @@ namespace MonBazouCoop
         }
 
         public void ReadLocalPlayer(
+            bool localSleeping,
             out Vector3 pos, out float yaw, out float pitch,
-            out bool crouch, out bool running, out int vehicleIdx, out string holding)
+            out bool crouch, out bool running, out int vehicleIdx, out string holding,
+            out byte pose, out byte holdMode)
         {
             pos = Vector3.zero;
             yaw = 0f;
@@ -108,6 +122,8 @@ namespace MonBazouCoop
             running = false;
             vehicleIdx = -1;
             holding = "";
+            pose = (byte)PlayerPoseMode.Idle;
+            holdMode = 0;
 
             try
             {
@@ -133,7 +149,9 @@ namespace MonBazouCoop
 
                 if (_gameplay.Player != null && _gameplay.Player.Get_HoldingItem != null)
                 {
-                    holding = _gameplay.Player.Get_HoldingItem.PrefabName ?? _gameplay.Player.Get_HoldingItem.name;
+                    var item = _gameplay.Player.Get_HoldingItem;
+                    holding = item.PrefabName ?? item.name;
+                    holdMode = ClassifyHoldingMode(item);
                 }
 
                 var curVeh = _gameplay.Get_CurrentVehicleController;
@@ -142,8 +160,54 @@ namespace MonBazouCoop
                     RefreshVehiclesIfNeeded();
                     vehicleIdx = _vehicles.IndexOf(curVeh);
                 }
+
+                float speed = 0f;
+                float now = Time.unscaledTime;
+                if (_hasPrevPos && now - _prevPosTime > 0.01f)
+                {
+                    Vector3 delta = pos - _prevLocalPos;
+                    delta.y = 0f;
+                    speed = delta.magnitude / (now - _prevPosTime);
+                }
+                _prevLocalPos = pos;
+                _prevPosTime = now;
+                _hasPrevPos = true;
+
+                if (localSleeping)
+                {
+                    pose = (byte)PlayerPoseMode.Lying;
+                }
+                else if (vehicleIdx >= 0 || crouch)
+                {
+                    pose = (byte)PlayerPoseMode.Sitting;
+                }
+                else if (speed > 0.25f)
+                {
+                    pose = (byte)PlayerPoseMode.Walking;
+                    running = speed > 4.2f;
+                }
+                else
+                {
+                    pose = (byte)PlayerPoseMode.Idle;
+                }
             }
             catch { }
+        }
+
+        private static byte ClassifyHoldingMode(MonoBehaviour item)
+        {
+            try
+            {
+                var col = item.GetComponentInChildren<Collider>();
+                if (col != null)
+                    return col.bounds.size.magnitude > 0.65f ? (byte)2 : (byte)1;
+
+                var rend = item.GetComponentInChildren<Renderer>();
+                if (rend != null)
+                    return rend.bounds.size.magnitude > 0.65f ? (byte)2 : (byte)1;
+            }
+            catch { }
+            return 1;
         }
 
         public int GetLocalVehicleIndex()
@@ -262,6 +326,18 @@ namespace MonBazouCoop
                     UniStorm.UniStormSystem.Instance.Hour = hour;
                     UniStorm.UniStormSystem.Instance.Minute = minute;
                 }
+            }
+            catch { }
+        }
+
+        public void PerformMorningSleep()
+        {
+            SetTime(7, 0);
+            try
+            {
+                var bn = UnityEngine.Object.FindObjectOfType<BasicNeeds_Manager>();
+                if (bn != null)
+                    bn.Fill_Sleep(true, false, false);
             }
             catch { }
         }

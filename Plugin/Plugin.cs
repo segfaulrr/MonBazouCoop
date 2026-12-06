@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace MonBazouCoop
 {
-    [BepInPlugin("com.mivaplay.monbazou.coop", "Mon Bazou Coop", "1.1.0")]
+    [BepInPlugin("com.mivaplay.monbazou.coop", "Mon Bazou Coop", "1.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource Log { get; private set; }
@@ -16,6 +16,7 @@ namespace MonBazouCoop
         private ICoopTransport _net;
         private CoopSync _sync;
         private RemoteAvatar _avatar;
+        private SleepingBagManager _bags;
 
         private bool _menuOpen;
         private bool _chatInputOpen;
@@ -26,6 +27,7 @@ namespace MonBazouCoop
 
         private float _nextPlayerSend;
         private float _nextWorldSend;
+        private float _sleepWakeCooldown;
         private float _menuWaitTimer;
         private bool _autoContinued;
         private string _ipEdit;
@@ -49,9 +51,10 @@ namespace MonBazouCoop
 
             _sync = new CoopSync();
             _avatar = new RemoteAvatar();
+            _bags = new SleepingBagManager();
 
             RestartTransport();
-            Log.LogInfo("MonBazouCoop v1.1 (Steam P2P / Spacewar + UDP) загружен! [F9] Меню, [T] Чат.");
+            Log.LogInfo("MonBazouCoop v1.5 (Steam P2P / Spacewar + UDP) загружен! [F9] Меню, [T] Чат, [B] Спальник.");
         }
 
         private void RestartTransport()
@@ -82,6 +85,7 @@ namespace MonBazouCoop
                     _sync.SetMenuControl(false);
                 }
                 _avatar.Destroy();
+                _bags.DestroyAll();
                 _sync.Reset();
 
                 if (_cfg.AutoJoinWorld && !_autoContinued)
@@ -127,6 +131,32 @@ namespace MonBazouCoop
                 _chatInputOpen = false;
                 _sync.SetMenuControl(false);
             }
+            else if (!_menuOpen && !_chatInputOpen)
+            {
+                if (WasKeyPressed(Key.B, KeyCode.B))
+                {
+                    _bags.PlaceOrMoveLocalBag(_sync.GetLocalPlayerTransform());
+                }
+                else if (WasKeyPressed(Key.E, KeyCode.E))
+                {
+                    if (_bags.LocalSleeping)
+                        _bags.ExitSleep(_sync.GameplayRef);
+                    else if (_bags.IsLookingAtLocalBag())
+                        _bags.EnterSleep(_sync.GameplayRef);
+                }
+                else if (WasKeyPressed(Key.G, KeyCode.G))
+                {
+                    if (_bags.LocalSleeping || _bags.IsLookingAtLocalBag())
+                        _bags.PickUpLocalBag(_sync.GameplayRef);
+                }
+            }
+
+            while (_net.IncomingWakeUps.TryDequeue(out _))
+            {
+                _bags.ExitSleep(_sync.GameplayRef);
+                _sync.PerformMorningSleep();
+                _sync.ShowNotice("Доброе утро!", "Вы оба выспались! Время 07:00.");
+            }
 
             while (_net.IncomingGiftCash.TryDequeue(out int gift))
             {
@@ -151,17 +181,28 @@ namespace MonBazouCoop
             {
                 _avatar.ApplyRemoteState(_net.RemotePlayer);
                 _avatar.UpdateSmooth(Time.deltaTime);
+                _bags.UpdateRemoteBag(_net.RemotePlayer.HasBag, _net.RemotePlayer.BagPos, _net.RemotePlayer.BagYaw);
+
+                if (_cfg.Mode == CoopMode.Host && _bags.LocalSleeping && _net.RemotePlayer.IsSleeping && now >= _sleepWakeCooldown)
+                {
+                    _sleepWakeCooldown = now + 2.0f;
+                    _bags.ExitSleep(_sync.GameplayRef);
+                    _sync.PerformMorningSleep();
+                    _net.SendWakeUp();
+                    _sync.ShowNotice("Доброе утро!", "Вы оба выспались! Время 07:00.");
+                }
             }
             else
             {
                 _avatar.Destroy();
+                _bags.UpdateRemoteBag(false, Vector3.zero, 0f);
             }
 
             if (_net.IsConnected && now >= _nextPlayerSend)
             {
                 _nextPlayerSend = now + 0.05f;
-                _sync.ReadLocalPlayer(out var pos, out float yaw, out float pitch, out bool crouch, out bool run, out int vehIdx, out string hold);
-                _net.SendPlayerState(_cfg.PlayerName, pos, yaw, pitch, crouch, run, vehIdx, hold);
+                _sync.ReadLocalPlayer(_bags.LocalSleeping, out var pos, out float yaw, out float pitch, out bool crouch, out bool run, out int vehIdx, out string hold, out byte pose, out byte holdMode);
+                _net.SendPlayerState(_cfg.PlayerName, pos, yaw, pitch, crouch, run, vehIdx, hold, pose, holdMode, _bags.LocalSleeping, _bags.HasLocalBag, _bags.LocalBagPos, _bags.LocalBagYaw);
 
                 if (vehIdx >= 0 && _sync.TryReadVehicle(vehIdx, out var vpos, out var vrot, out var vvel, out bool eng, out float steer))
                     _net.SendVehicleState(vehIdx, vpos, vrot, vvel, eng, steer);
@@ -192,7 +233,22 @@ namespace MonBazouCoop
                     ? (_cfg.Mode == CoopMode.Host ? $"COOP ({trName} Хост): ждём друга..." : $"COOP ({trName} Клиент): поиск...")
                     : "COOP Выкл");
 
-            GUI.Box(new Rect(Screen.width - 360, 14, 346, 30), $"{status}  [F9]");
+            GUI.Box(new Rect(Screen.width - 390, 14, 376, 30), $"{status}  [F9] Меню | [B] Спальник");
+
+            bool remoteSleeping = _net.IsConnected && _net.HasRemotePlayer && _net.RemotePlayer.IsSleeping;
+            if (_bags.LocalSleeping || remoteSleeping)
+            {
+                int count = (_bags.LocalSleeping ? 1 : 0) + (remoteSleeping ? 1 : 0);
+                GUI.Box(new Rect((Screen.width - 420) * 0.5f, 18, 420, 32), $"СОН: {count}/2 игроков легли (нужны оба для утра)");
+            }
+
+            if (!_menuOpen && !_chatInputOpen)
+            {
+                if (_bags.LocalSleeping)
+                    GUI.Box(new Rect((Screen.width - 360) * 0.5f, Screen.height - 90, 360, 30), "В спальнике: [E] Встать | [G] Забрать");
+                else if (_bags.IsLookingAtLocalBag())
+                    GUI.Box(new Rect((Screen.width - 360) * 0.5f, Screen.height - 90, 360, 30), "Спальный мешок: [E] Лечь | [G] Забрать");
+            }
 
             if (_chatLog.Count > 0 || _chatInputOpen)
             {
