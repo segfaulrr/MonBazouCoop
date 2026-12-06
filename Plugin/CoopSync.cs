@@ -330,9 +330,56 @@ namespace MonBazouCoop
             catch { }
         }
 
-        public void PerformMorningSleep()
+        public bool CanLocalSleep(out string reason)
         {
-            SetTime(7, 0);
+            reason = "";
+            try
+            {
+                var bn = UnityEngine.Object.FindObjectOfType<BasicNeeds_Manager>();
+                if (bn != null)
+                {
+                    var edField = typeof(BasicNeeds_Manager).GetField("EnergyDrinkInBlood",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                    int energyDrink = edField != null ? (int)edField.GetValue(bn) : 0;
+                    if (energyDrink > 0)
+                    {
+                        reason = "Нельзя спать: в крови ещё действует кофе / энергетик!";
+                        return false;
+                    }
+                    if (bn.GetEnergy > 0.85f)
+                    {
+                        reason = "Ты ещё не устал, чтобы ложиться спать!";
+                        return false;
+                    }
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        public void PerformDynamicSleepHost(out int sleptHours, out int wakeHour, out int wakeMinute)
+        {
+            GetTime(out int curH, out int curM);
+            float energy = 0.2f;
+            try
+            {
+                var bn = UnityEngine.Object.FindObjectOfType<BasicNeeds_Manager>();
+                if (bn != null)
+                {
+                    energy = bn.GetEnergy;
+                    bn.Fill_Sleep(true, false, false);
+                }
+            }
+            catch { }
+
+            sleptHours = Mathf.Clamp(Mathf.CeilToInt((1f - energy) * 8.5f), 1, 9);
+            wakeHour = (curH + sleptHours) % 24;
+            wakeMinute = curM;
+            SetTime(wakeHour, wakeMinute);
+        }
+
+        public void PerformClientWakeUp()
+        {
             try
             {
                 var bn = UnityEngine.Object.FindObjectOfType<BasicNeeds_Manager>();

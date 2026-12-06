@@ -142,7 +142,12 @@ namespace MonBazouCoop
                     if (_bags.LocalSleeping)
                         _bags.ExitSleep(_sync.GameplayRef);
                     else if (_bags.IsLookingAtLocalBag())
-                        _bags.EnterSleep(_sync.GameplayRef);
+                    {
+                        if (_sync.CanLocalSleep(out string blockReason))
+                            _bags.EnterSleep(_sync.GameplayRef);
+                        else
+                            _sync.ShowNotice("Сон невозможен", blockReason);
+                    }
                 }
                 else if (WasKeyPressed(Key.G, KeyCode.G))
                 {
@@ -154,8 +159,9 @@ namespace MonBazouCoop
             while (_net.IncomingWakeUps.TryDequeue(out _))
             {
                 _bags.ExitSleep(_sync.GameplayRef);
-                _sync.PerformMorningSleep();
-                _sync.ShowNotice("Доброе утро!", "Вы оба выспались! Время 07:00.");
+                _sync.PerformClientWakeUp();
+                _sync.GetTime(out int wh, out int wm);
+                _sync.ShowNotice("Доброе утро!", $"Вы оба выспались! Сейчас {wh:D2}:{wm:D2}.");
             }
 
             while (_net.IncomingGiftCash.TryDequeue(out int gift))
@@ -187,9 +193,10 @@ namespace MonBazouCoop
                 {
                     _sleepWakeCooldown = now + 2.0f;
                     _bags.ExitSleep(_sync.GameplayRef);
-                    _sync.PerformMorningSleep();
+                    _sync.PerformDynamicSleepHost(out int sleptH, out int wakeH, out int wakeM);
+                    _net.SendWorldSync(wakeH, wakeM, _sync.GetCash());
                     _net.SendWakeUp();
-                    _sync.ShowNotice("Доброе утро!", "Вы оба выспались! Время 07:00.");
+                    _sync.ShowNotice("Доброе утро!", $"Поспали {sleptH} ч. (подъём в {wakeH:D2}:{wakeM:D2}).");
                 }
             }
             else
