@@ -1,0 +1,5 @@
+{
+  "version": "1.4.0",
+  "pluginUrl": "https://raw.githubusercontent.com/mivaplay2/MonBazouCoop/main/Dist/ModFiles/BepInEx/plugins/MonBazouCoop.dll",
+  "notes": "Steam P2P (Spacewar/SteamTools) + UDP + AutoJoinWorld + WPF Launcher"
+}

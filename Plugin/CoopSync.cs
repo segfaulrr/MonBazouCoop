@@ -1,0 +1,281 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NWH.VehiclePhysics2;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace MonBazouCoop
+{
+    public class CoopSync
+    {
+        private Gameplay _gameplay;
+        private Cash_Manager _cash;
+        private UI_EventMessage _eventMsg;
+        private float _nextLookupTime;
+
+        private readonly List<NWH.Vehicle> _vehicles = new List<NWH.Vehicle>();
+        private readonly Dictionary<int, float> _remoteControlTimers = new Dictionary<int, float>();
+        private float _nextVehicleScan;
+
+        public void Reset()
+        {
+            _gameplay = null;
+            _cash = null;
+            _eventMsg = null;
+            _vehicles.Clear();
+            _remoteControlTimers.Clear();
+            _nextLookupTime = 0f;
+            _nextVehicleScan = 0f;
+        }
+
+        public bool IsInGameplay()
+        {
+            try
+            {
+                string sceneName = SceneManager.GetActiveScene().name;
+                if (string.IsNullOrEmpty(sceneName) || sceneName.IndexOf("Menu", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+
+                if (_gameplay == null && Time.unscaledTime >= _nextLookupTime)
+                {
+                    _nextLookupTime = Time.unscaledTime + 0.5f;
+                    _gameplay = UnityEngine.Object.FindObjectOfType<Gameplay>();
+                }
+                return _gameplay != null && _gameplay.Player != null && _gameplay.Player.gameObject.activeInHierarchy;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public bool IsPaused()
+        {
+            try { return _gameplay != null && _gameplay.Get_isGamePaused; }
+            catch { return false; }
+        }
+
+        public void SetMenuControl(bool open)
+        {
+            try
+            {
+                if (_gameplay != null)
+                {
+                    if (open) _gameplay.PlayerControl_Disable();
+                    else _gameplay.PlayerControl_Enable();
+                }
+                Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
+                Cursor.visible = open;
+            }
+            catch { }
+        }
+
+        public void ShowNotice(string title, string text)
+        {
+            try
+            {
+                if (_eventMsg == null) _eventMsg = UnityEngine.Object.FindObjectOfType<UI_EventMessage>();
+                _eventMsg?.Show(text, title, 4.5f, UI_EventMessage.EventIconType.Talk);
+            }
+            catch { }
+        }
+
+        public void RefreshVehiclesIfNeeded()
+        {
+            if (Time.unscaledTime < _nextVehicleScan && _vehicles.Count > 0) return;
+            _nextVehicleScan = Time.unscaledTime + 5.0f;
+            try
+            {
+                var found = UnityEngine.Object.FindObjectsOfType<NWH.Vehicle>()
+                    .Where(v => v != null && v.gameObject != null)
+                    .OrderBy(v => v.gameObject.name, StringComparer.Ordinal)
+                    .ToList();
+                _vehicles.Clear();
+                _vehicles.AddRange(found);
+            }
+            catch { }
+        }
+
+        public void ReadLocalPlayer(
+            out Vector3 pos, out float yaw, out float pitch,
+            out bool crouch, out bool running, out int vehicleIdx, out string holding)
+        {
+            pos = Vector3.zero;
+            yaw = 0f;
+            pitch = 0f;
+            crouch = false;
+            running = false;
+            vehicleIdx = -1;
+            holding = "";
+
+            try
+            {
+                if (_gameplay == null) return;
+                if (_gameplay.PlayerWalking != null)
+                {
+                    pos = _gameplay.PlayerWalking.transform.position;
+                    yaw = _gameplay.PlayerWalking.transform.eulerAngles.y;
+                    crouch = _gameplay.PlayerWalking.Get_IsCrouch;
+                }
+                else if (_gameplay.Player != null)
+                {
+                    pos = _gameplay.Player.transform.position;
+                }
+
+                if (Camera.main != null)
+                {
+                    yaw = Camera.main.transform.eulerAngles.y;
+                    float x = Camera.main.transform.eulerAngles.x;
+                    if (x > 180f) x -= 360f;
+                    pitch = x;
+                }
+
+                if (_gameplay.Player != null && _gameplay.Player.Get_HoldingItem != null)
+                {
+                    holding = _gameplay.Player.Get_HoldingItem.PrefabName ?? _gameplay.Player.Get_HoldingItem.name;
+                }
+
+                var curVeh = _gameplay.Get_CurrentVehicleController;
+                if (curVeh != null)
+                {
+                    RefreshVehiclesIfNeeded();
+                    vehicleIdx = _vehicles.IndexOf(curVeh);
+                }
+            }
+            catch { }
+        }
+
+        public int GetLocalVehicleIndex()
+        {
+            try
+            {
+                var cur = _gameplay?.Get_CurrentVehicleController;
+                if (cur == null) return -1;
+                RefreshVehiclesIfNeeded();
+                return _vehicles.IndexOf(cur);
+            }
+            catch { return -1; }
+        }
+
+        public bool TryReadVehicle(int idx, out Vector3 pos, out Quaternion rot, out Vector3 vel, out bool engine, out float steer)
+        {
+            pos = Vector3.zero; rot = Quaternion.identity; vel = Vector3.zero; engine = false; steer = 0f;
+            if (idx < 0 || idx >= _vehicles.Count) return false;
+            var v = _vehicles[idx];
+            if (v == null) return false;
+            pos = v.transform.position;
+            rot = v.transform.rotation;
+            var rb = v.GetComponent<Rigidbody>();
+            if (rb != null) vel = rb.velocity;
+            if (v is VehicleController vc)
+            {
+                engine = vc.isEngineRunning;
+                steer = vc.steering != null ? vc.steering.Angle : 0f;
+            }
+            return true;
+        }
+
+        public void ApplyRemoteVehicle(RemoteVehicleState st)
+        {
+            RefreshVehiclesIfNeeded();
+            if (st.Index < 0 || st.Index >= _vehicles.Count) return;
+            var v = _vehicles[st.Index];
+            if (v == null) return;
+
+            // Не перезаписываем машину, если мы сами сейчас в ней сидим за рулём
+            if (_gameplay != null && _gameplay.Get_CurrentVehicleController == v)
+                return;
+
+            _remoteControlTimers[st.Index] = Time.unscaledTime;
+            v.transform.position = Vector3.Lerp(v.transform.position, st.Pos, 0.45f);
+            v.transform.rotation = Quaternion.Slerp(v.transform.rotation, st.Rot, 0.45f);
+            var rb = v.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.velocity = st.Vel;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+
+        public int GetCash()
+        {
+            try
+            {
+                if (_cash == null) _cash = UnityEngine.Object.FindObjectOfType<Cash_Manager>();
+                return _cash != null ? _cash.GetCash : 0;
+            }
+            catch { return 0; }
+        }
+
+        public void AddCash(int amount)
+        {
+            try
+            {
+                if (_cash == null) _cash = UnityEngine.Object.FindObjectOfType<Cash_Manager>();
+                if (_cash != null && amount > 0) _cash.Event_Received(amount);
+            }
+            catch { }
+        }
+
+        public bool SpendCash(int amount)
+        {
+            try
+            {
+                if (_cash == null) _cash = UnityEngine.Object.FindObjectOfType<Cash_Manager>();
+                if (_cash == null || !_cash.isCanAfford(amount)) return false;
+                _cash.Event_Spent(amount, true);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public void SyncCashToTarget(int targetCash)
+        {
+            int cur = GetCash();
+            int diff = targetCash - cur;
+            if (Mathf.Abs(diff) < 1) return;
+            if (diff > 0) AddCash(diff);
+            else SpendCash(-diff);
+        }
+
+        public void GetTime(out int hour, out int minute)
+        {
+            hour = 12; minute = 0;
+            try
+            {
+                if (UniStorm.UniStormSystem.Instance != null)
+                {
+                    hour = UniStorm.UniStormSystem.Instance.Hour;
+                    minute = UniStorm.UniStormSystem.Instance.Minute;
+                }
+            }
+            catch { }
+        }
+
+        public void SetTime(int hour, int minute)
+        {
+            try
+            {
+                if (UniStorm.UniStormSystem.Instance != null)
+                {
+                    UniStorm.UniStormSystem.Instance.Hour = hour;
+                    UniStorm.UniStormSystem.Instance.Minute = minute;
+                }
+            }
+            catch { }
+        }
+
+        public void TeleportTo(Vector3 pos)
+        {
+            try
+            {
+                if (_gameplay?.PlayerWalking != null)
+                    _gameplay.PlayerWalking.transform.position = pos + Vector3.up * 0.5f + Vector3.forward * 1.5f;
+                else if (_gameplay?.Player != null)
+                    _gameplay.Player.transform.position = pos + Vector3.up * 0.5f + Vector3.forward * 1.5f;
+            }
+            catch { }
+        }
+    }
+}

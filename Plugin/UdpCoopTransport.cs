@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using UnityEngine;
+
+namespace MonBazouCoop
+{
+    public class UdpCoopTransport : ICoopTransport
+    {
+        private UdpClient _udp;
+        private IPEndPoint _remoteEp;
+        private bool _running;
+        private float _lastHelloSent;
+        private float _lastPacketReceivedTime;
+
+        public bool IsStarted => _running;
+        public bool IsConnected { get; private set; }
+        public RemotePlayerState RemotePlayer { get; private set; }
+        public bool HasRemotePlayer { get; private set; }
+
+        public ConcurrentQueue<string> IncomingChats { get; } = new ConcurrentQueue<string>();
+        public ConcurrentQueue<int> IncomingGiftCash { get; } = new ConcurrentQueue<int>();
+        public ConcurrentQueue<(int hour, int minute, int cash)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int)>();
+        public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
+
+        public void Start(CoopConfig cfg)
+        {
+            Stop();
+            try
+            {
+                if (cfg.Mode == CoopMode.Host)
+                {
+                    _udp = new UdpClient(cfg.Port);
+                    _remoteEp = null;
+                }
+                else
+                {
+                    _udp = new UdpClient(0);
+                    _remoteEp = new IPEndPoint(IPAddress.Parse(cfg.HostIp.Trim()), cfg.Port);
+                }
+
+                try
+                {
+                    const int SIO_UDP_CONNRESET = -1744830452;
+                    _udp.Client.IOControl(SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
+                }
+                catch { }
+
+                _running = true;
+                IsConnected = false;
+                HasRemotePlayer = false;
+                _udp.BeginReceive(OnReceive, null);
+                Plugin.Log?.LogInfo($"UDP запущен ({cfg.Mode}, порт {cfg.Port})");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogError("Ошибка запуска UDP: " + ex.Message);
+                Stop();
+            }
+        }
+
+        public void Stop()
+        {
+            if (_running && IsConnected)
+                SendBytes(CoopPackets.BuildSimple(PacketType.Bye));
+
+            _running = false;
+            IsConnected = false;
+            HasRemotePlayer = false;
+            try { _udp?.Close(); } catch { }
+            _udp = null;
+            _remoteEp = null;
+        }
+
+        public void Tick(CoopConfig cfg, float now)
+        {
+            if (!_running) return;
+            if (cfg.Mode == CoopMode.Client && _remoteEp != null && now - _lastHelloSent >= 1.0f)
+            {
+                if (!IsConnected || now - _lastPacketReceivedTime > 3.0f)
+                {
+                    _lastHelloSent = now;
+                    SendBytes(CoopPackets.BuildHello(cfg.PlayerName));
+                }
+            }
+            if (IsConnected && now - _lastPacketReceivedTime > 8.0f)
+                IsConnected = false;
+        }
+
+        private void OnReceive(IAsyncResult ar)
+        {
+            if (!_running || _udp == null) return;
+            try
+            {
+                var ep = new IPEndPoint(IPAddress.Any, 0);
+                byte[] data = _udp.EndReceive(ar, ref ep);
+                if (data != null && data.Length > 0)
+                    HandlePacket(data, ep);
+            }
+            catch { }
+            finally
+            {
+                if (_running && _udp != null)
+                {
+                    try { _udp.BeginReceive(OnReceive, null); } catch { }
+                }
+            }
+        }
+
+        private void HandlePacket(byte[] data, IPEndPoint sender)
+        {
+            using var ms = new MemoryStream(data);
+            using var br = new BinaryReader(ms, Encoding.UTF8);
+            var type = (PacketType)br.ReadByte();
+
+            if (_remoteEp == null || type == PacketType.Hello)
+                _remoteEp = sender;
+
+            _lastPacketReceivedTime = Time.unscaledTime;
+            IsConnected = true;
+
+            switch (type)
+            {
+                case PacketType.Hello:
+                    var rp = RemotePlayer;
+                    rp.Name = br.ReadString();
+                    RemotePlayer = rp;
+                    SendBytes(CoopPackets.BuildSimple(PacketType.Welcome));
+                    IncomingChats.Enqueue($"[UDP] {rp.Name} подключился!");
+                    break;
+
+                case PacketType.Welcome:
+                    IncomingChats.Enqueue("[UDP] Подключение к хосту установлено!");
+                    break;
+
+                case PacketType.PlayerState:
+                    RemotePlayer = new RemotePlayerState
+                    {
+                        Name = br.ReadString(),
+                        Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                        Yaw = br.ReadSingle(),
+                        Pitch = br.ReadSingle(),
+                        IsCrouch = br.ReadBoolean(),
+                        IsRunning = br.ReadBoolean(),
+                        VehicleIndex = br.ReadInt32(),
+                        HoldingItemName = br.ReadString(),
+                        LastUpdateTime = Time.unscaledTime
+                    };
+                    HasRemotePlayer = true;
+                    break;
+
+                case PacketType.VehicleState:
+                    IncomingVehicles.Enqueue(new RemoteVehicleState
+                    {
+                        Index = br.ReadInt32(),
+                        Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                        Rot = new Quaternion(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                        Vel = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                        EngineRunning = br.ReadBoolean(),
+                        SteerAngle = br.ReadSingle(),
+                        LastUpdateTime = Time.unscaledTime
+                    });
+                    break;
+
+                case PacketType.WorldSync:
+                    IncomingWorldSync.Enqueue((br.ReadInt32(), br.ReadInt32(), br.ReadInt32()));
+                    break;
+
+                case PacketType.Chat:
+                    IncomingChats.Enqueue(br.ReadString());
+                    break;
+
+                case PacketType.GiftCash:
+                    IncomingGiftCash.Enqueue(br.ReadInt32());
+                    break;
+
+                case PacketType.Bye:
+                    IsConnected = false;
+                    HasRemotePlayer = false;
+                    IncomingChats.Enqueue("[UDP] Напарник отключился.");
+                    break;
+            }
+        }
+
+        private void SendBytes(byte[] bytes)
+        {
+            if (!_running || _udp == null || _remoteEp == null) return;
+            try { _udp.Send(bytes, bytes.Length, _remoteEp); } catch { }
+        }
+
+        public void SendPlayerState(string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running, int vehIdx, string holding)
+            => SendBytes(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding));
+
+        public void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
+            => SendBytes(CoopPackets.BuildVehicleState(idx, pos, rot, vel, engine, steer));
+
+        public void SendWorldSync(int hour, int minute, int cash)
+            => SendBytes(CoopPackets.BuildWorldSync(hour, minute, cash));
+
+        public void SendChat(string text)
+            => SendBytes(CoopPackets.BuildChat(text));
+
+        public void SendGiftCash(int amount)
+            => SendBytes(CoopPackets.BuildGiftCash(amount));
+    }
+}

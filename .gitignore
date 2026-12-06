@@ -1,0 +1,8 @@
+Plugin/bin/
+Plugin/obj/
+Launcher/bin/
+Launcher/obj/
+Backup_Cartel98/
+Dist/*.pdb
+Dist/ota_config.json
+*.zip

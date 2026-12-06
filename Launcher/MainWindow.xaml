@@ -1,0 +1,172 @@
+<Window x:Class="MonBazouCoopLauncher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mon Bazou Coop"
+        Width="980" Height="560"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize">
+
+    <Border CornerRadius="16" BorderBrush="#44FFFFFF" BorderThickness="1" ClipToBounds="True">
+        <Grid>
+            <!-- Фоновый арт из Blender/ImageGen -->
+            <Image Source="pack://application:,,,/Assets/bg.jpg" Stretch="UniformToFill"/>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#D8101218" Offset="0"/>
+                        <GradientStop Color="#B812151D" Offset="0.5"/>
+                        <GradientStop Color="#E00E1016" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <Grid Margin="22,16,22,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="54"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Верхняя панель (перетаскивание окна + заголовок + кнопки) -->
+                <Grid Grid.Row="0" MouseLeftButtonDown="Header_MouseDown" Background="Transparent">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#F59E0B" CornerRadius="6" Padding="8,3" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="COOP" FontWeight="ExtraBold" FontSize="12" Foreground="#14161B"/>
+                        </Border>
+                        <TextBlock Text="MON BAZOU" FontSize="22" FontWeight="Bold" Foreground="#F9FAFB" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="VersionText" Text="  v1.4" FontSize="13" Foreground="#F59E0B" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="—" Width="34" Height="30" Style="{StaticResource SecondaryBtn}" Click="Minimize_Click" Margin="0,0,6,0"/>
+                        <Button Content="✕" Width="34" Height="30" Style="{StaticResource SecondaryBtn}" Click="Close_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Две горизонтальные колонки -->
+                <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="420"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- ЛЕВАЯ КОЛОНКА: Папка игры + Установка + OTA -->
+                    <StackPanel Grid.Column="0">
+                        <Border Style="{StaticResource GlassCard}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="ПАПКА ИГРЫ И МОД" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="82"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="GameDirBox" Style="{StaticResource ModernTextBox}" Grid.Column="0"/>
+                                    <Button Content="Обзор" Style="{StaticResource SecondaryBtn}" Grid.Column="2" Click="Browse_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="StatusText" Text="Проверка..." FontSize="12" Foreground="#86EFAC" Margin="0,10,0,10"/>
+                                <Button Content="Установить / Обновить BepInEx + Мод" Style="{StaticResource SecondaryBtn}" Height="34" Click="Install_Click"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource GlassCard}">
+                            <StackPanel>
+                                <TextBlock Text="ОБНОВЛЕНИЯ (GITHUB OTA)" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,8"/>
+                                <TextBlock Text="Скачивает свежий MonBazouCoop.dll напрямую из репозитория mivaplay2/MonBazouCoop." FontSize="12" Foreground="#AEB6C4" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                <Button x:Name="UpdateBtn" Content="Проверить и обновить" Style="{StaticResource SecondaryBtn}" Height="36" Click="CheckOta_Click" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="OtaStatusText" Text="Нажми, чтобы проверить обновления на GitHub." FontSize="11.5" Foreground="#93C5FD" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ПРАВАЯ КОЛОНКА: Профиль, Лобби, Опции и Старт -->
+                    <Border Grid.Column="2" Style="{StaticResource GlassCard}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="ЛОББИ И ПОДКЛЮЧЕНИЕ" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,12"/>
+
+                            <StackPanel Grid.Row="1">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Ник игрока:" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <TextBox x:Name="NameBox" Style="{StaticResource ModernTextBox}" Grid.Column="1"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Сеть:" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <RadioButton x:Name="SteamRadio" Content="Steam P2P (Spacewar / SteamTools)" IsChecked="True" Margin="0,0,16,0" Checked="Transport_Changed"/>
+                                        <RadioButton x:Name="UdpRadio" Content="UDP / Radmin" Checked="Transport_Changed"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Твой код лобби:" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <TextBox x:Name="MyCodeBox" Style="{StaticResource ModernTextBox}" Grid.Column="1" IsReadOnly="True" Foreground="#7DD3FC"/>
+                                    <Button x:Name="CopyCodeBtn" Content="Копировать" Style="{StaticResource SecondaryBtn}" Grid.Column="3" Click="CopyCode_Click"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Роль:" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <RadioButton x:Name="HostRadio" Content="ХОСТ (Создать игру)" IsChecked="True" Margin="0,0,22,0" Foreground="#FCD34D" Checked="Transport_Changed"/>
+                                        <RadioButton x:Name="ClientRadio" Content="КЛИЕНТ (К другу)" Foreground="#7DD3FC" Checked="Transport_Changed"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="72"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TargetLabel" Text="Код лобби друга:" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <TextBox x:Name="TargetBox" Style="{StaticResource ModernTextBox}" Grid.Column="1"/>
+                                    <TextBlock x:Name="PortLabel" Text="Порт:" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0" Foreground="#CBD5E1" Grid.Column="2"/>
+                                    <TextBox x:Name="PortBox" Text="27015" Style="{StaticResource ModernTextBox}" Grid.Column="3"/>
+                                </Grid>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <CheckBox x:Name="SpacewarChk" Content="Spacewar (AppID 480)" Margin="0,0,16,6"/>
+                                    <CheckBox x:Name="OverlayChk" Content="Steam Overlay (Shift+Tab)" IsChecked="True" Margin="0,0,16,6"/>
+                                    <CheckBox x:Name="SharedCashChk" Content="Общий бюджет" IsChecked="True" Margin="0,0,16,6"/>
+                                    <CheckBox x:Name="SyncTimeChk" Content="Синхр. времени" IsChecked="True" Margin="0,0,16,6"/>
+                                    <CheckBox x:Name="AutoJoinChk" Content="Сразу заходить в последний сейв при старте" IsChecked="True"/>
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <Button x:Name="LaunchBtn" Grid.Row="2" Content="СОЗДАТЬ ЛОББИ И ЗАПУСТИТЬ MON BAZOU"
+                                    Style="{StaticResource PrimaryBtn}" Height="46" Click="Launch_Click"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
