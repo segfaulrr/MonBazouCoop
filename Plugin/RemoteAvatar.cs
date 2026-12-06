@@ -322,6 +322,10 @@ namespace MonBazouCoop
                 _anim.SetBool("isWalking", isWalk);
                 _anim.SetBool("isDriving", false);
                 _anim.SetBool("isSitting", isSit);
+
+                int targetHash = isWalk ? HashWalk : (isSit ? HashSit : HashIdle);
+                if (_anim.HasState(0, targetHash))
+                    _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
             }
             catch { }
         }

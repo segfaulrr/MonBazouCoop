@@ -163,11 +163,12 @@ namespace MonBazouCoop
 
                 float speed = 0f;
                 float now = Time.unscaledTime;
-                if (_hasPrevPos && now - _prevPosTime > 0.01f)
+                if (_hasPrevPos && now - _prevPosTime > 0.02f)
                 {
                     Vector3 delta = pos - _prevLocalPos;
                     delta.y = 0f;
-                    speed = delta.magnitude / (now - _prevPosTime);
+                    if (delta.magnitude > 0.025f)
+                        speed = delta.magnitude / (now - _prevPosTime);
                 }
                 _prevLocalPos = pos;
                 _prevPosTime = now;
@@ -181,7 +182,7 @@ namespace MonBazouCoop
                 {
                     pose = (byte)PlayerPoseMode.Sitting;
                 }
-                else if (speed > 0.25f)
+                else if (speed > 0.55f)
                 {
                     pose = (byte)PlayerPoseMode.Walking;
                     running = speed > 4.2f;
