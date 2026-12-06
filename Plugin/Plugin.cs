@@ -17,6 +17,7 @@ namespace MonBazouCoop
         private CoopSync _sync;
         private RemoteAvatar _avatar;
         private SleepingBagManager _bags;
+        private CoopLoadingScreen _loading;
 
         private bool _menuOpen;
         private bool _chatInputOpen;
@@ -52,6 +53,7 @@ namespace MonBazouCoop
             _sync = new CoopSync();
             _avatar = new RemoteAvatar();
             _bags = new SleepingBagManager();
+            _loading = new CoopLoadingScreen();
 
             RestartTransport();
             Log.LogInfo("MonBazouCoop v1.5 (Steam P2P / Spacewar + UDP) загружен! [F9] Меню, [T] Чат, [B] Спальник.");
@@ -72,6 +74,7 @@ namespace MonBazouCoop
         {
             float now = Time.unscaledTime;
             _net?.Tick(_cfg, now);
+            _loading?.Update(_sync.IsInGameplay(), Time.unscaledDeltaTime);
 
             while (_net != null && _net.IncomingChats.TryDequeue(out string msg))
                 AddChat(msg);
@@ -90,11 +93,17 @@ namespace MonBazouCoop
 
                 if (_cfg.AutoJoinWorld && !_autoContinued)
                 {
+                    if (!_loading.IsActive)
+                        _loading.BeginLoading("Запуск сохранения и подключение к кооперативу");
                     _menuWaitTimer += Time.unscaledDeltaTime;
                     if (_menuWaitTimer >= 1.2f)
                     {
                         TryAutoContinueFromMenu();
                     }
+                }
+                else if (_autoContinued && !_loading.IsActive)
+                {
+                    _loading.BeginLoading("Загрузка мира Mon Bazou");
                 }
                 return;
             }
@@ -229,33 +238,62 @@ namespace MonBazouCoop
             if (_chatLog.Count > 8) _chatLog.RemoveAt(0);
         }
 
+        private void DrawCleanHudText(Rect rect, string text, Color color, TextAnchor align = TextAnchor.MiddleCenter, int fontSize = 14)
+        {
+            var st = new GUIStyle(GUI.skin.label)
+            {
+                alignment = align,
+                fontSize = fontSize,
+                fontStyle = FontStyle.Bold
+            };
+            st.normal.textColor = new Color(0f, 0f, 0f, 0.78f);
+            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, st);
+            st.normal.textColor = color;
+            GUI.Label(rect, text, st);
+        }
+
         private void OnGUI()
         {
-            if (!_sync.IsInGameplay() || _sync.IsPaused()) return;
-
-            string trName = _cfg.Transport == TransportType.SteamP2P ? "Steam" : "UDP";
-            string status = _net.IsConnected
-                ? $"COOP ({trName}): {_net.RemotePlayer.Name} в сети"
-                : (_net.IsStarted
-                    ? (_cfg.Mode == CoopMode.Host ? $"COOP ({trName} Хост): ждём друга..." : $"COOP ({trName} Клиент): поиск...")
-                    : "COOP Выкл");
-
-            GUI.Box(new Rect(Screen.width - 390, 14, 376, 30), $"{status}  [F9] Меню | [B] Спальник");
-
-            bool remoteSleeping = _net.IsConnected && _net.HasRemotePlayer && _net.RemotePlayer.IsSleeping;
-            if (_bags.LocalSleeping || remoteSleeping)
+            if (_sync.IsInGameplay() && !_sync.IsPaused())
             {
-                int count = (_bags.LocalSleeping ? 1 : 0) + (remoteSleeping ? 1 : 0);
-                GUI.Box(new Rect((Screen.width - 420) * 0.5f, 18, 420, 32), $"СОН: {count}/2 игроков легли (нужны оба для утра)");
+                if (!_net.IsConnected && _net.IsStarted)
+                {
+                    string trName = _cfg.Transport == TransportType.SteamP2P ? "Steam" : "UDP";
+                    string waitTxt = _cfg.Mode == CoopMode.Host
+                        ? $"COOP ({trName} Хост): ждём друга..."
+                        : $"COOP ({trName} Клиент): подключение...";
+                    DrawCleanHudText(new Rect(Screen.width - 360, 14, 344, 26), waitTxt, new Color(0.95f, 0.85f, 0.45f), TextAnchor.MiddleRight, 13);
+                }
+
+                bool remoteSleeping = _net.IsConnected && _net.HasRemotePlayer && _net.RemotePlayer.IsSleeping;
+                if (_bags.LocalSleeping || remoteSleeping)
+                {
+                    int count = (_bags.LocalSleeping ? 1 : 0) + (remoteSleeping ? 1 : 0);
+                    DrawCleanHudText(new Rect((Screen.width - 460) * 0.5f, 18, 460, 28),
+                        $"СОН: {count}/2 игроков легли (нужны оба для наступления утра)",
+                        new Color(0.65f, 0.90f, 1f), TextAnchor.MiddleCenter, 15);
+                }
+
+                if (!_menuOpen && !_chatInputOpen)
+                {
+                    if (_bags.LocalSleeping)
+                        DrawCleanHudText(new Rect((Screen.width - 380) * 0.5f, Screen.height - 82, 380, 28),
+                            "[E] Встать   |   [G] Забрать спальник",
+                            Color.white, TextAnchor.MiddleCenter, 15);
+                    else if (_bags.IsLookingAtLocalBag())
+                        DrawCleanHudText(new Rect((Screen.width - 380) * 0.5f, Screen.height - 82, 380, 28),
+                            "[E] Лечь спать   |   [G] Забрать спальник",
+                            Color.white, TextAnchor.MiddleCenter, 15);
+                }
+
+                DrawChatAndMenu();
             }
 
-            if (!_menuOpen && !_chatInputOpen)
-            {
-                if (_bags.LocalSleeping)
-                    GUI.Box(new Rect((Screen.width - 360) * 0.5f, Screen.height - 90, 360, 30), "В спальнике: [E] Встать | [G] Забрать");
-                else if (_bags.IsLookingAtLocalBag())
-                    GUI.Box(new Rect((Screen.width - 360) * 0.5f, Screen.height - 90, 360, 30), "Спальный мешок: [E] Лечь | [G] Забрать");
-            }
+            _loading?.Draw();
+        }
+
+        private void DrawChatAndMenu()
+        {
 
             if (_chatLog.Count > 0 || _chatInputOpen)
             {

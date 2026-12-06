@@ -53,13 +53,20 @@ namespace MonBazouCoop
             try
             {
                 var actors = UnityEngine.Object.FindObjectsOfType<Actor>();
+                Actor best = null;
                 foreach (var act in actors)
                 {
                     if (act == null || act.gameObject == null) continue;
-                    var smr = act.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                    if (smr == null) continue;
+                    if (act.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) continue;
+                    best = act;
+                    var a = act.GetComponentInChildren<Animator>(true);
+                    if (a != null && a.enabled && !a.GetBool("isSitting") && !a.GetBool("isDriving"))
+                        break;
+                }
 
-                    var clone = UnityEngine.Object.Instantiate(act.gameObject, parent, false);
+                if (best != null)
+                {
+                    var clone = UnityEngine.Object.Instantiate(best.gameObject, parent, false);
                     clone.name = "ClonedActorVisual";
                     clone.transform.localPosition = Vector3.zero;
                     clone.transform.localRotation = Quaternion.identity;
@@ -74,7 +81,9 @@ namespace MonBazouCoop
                     var anim = clone.GetComponentInChildren<Animator>(true);
                     if (anim != null)
                     {
+                        anim.enabled = true;
                         anim.applyRootMotion = false;
+                        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                         if (anim.isHuman)
                             _rightHandBone = anim.GetBoneTransform(HumanBodyBones.RightHand);
                         _poseController = anim.gameObject.AddComponent<AvatarPoseAndIK>();
@@ -284,17 +293,13 @@ namespace MonBazouCoop
             if (_anim == null) return;
             try
             {
-                foreach (var p in _anim.parameters)
-                {
-                    if (p.type == AnimatorControllerParameterType.Bool)
-                        _anim.SetBool(p.nameHash, false);
-                    else if (p.type == AnimatorControllerParameterType.Int)
-                        _anim.SetInteger(p.nameHash, 0);
-                    else if (p.type == AnimatorControllerParameterType.Float)
-                        _anim.SetFloat(p.nameHash, 0f);
-                }
-                if (_anim.HasState(0, HashIdle))
-                    _anim.Play(HashIdle, 0, 0f);
+                _anim.enabled = true;
+                _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                _anim.Rebind();
+                _anim.SetBool("isWalking", false);
+                _anim.SetBool("isDriving", false);
+                _anim.SetBool("isSitting", false);
+                _anim.Update(0f);
             }
             catch { }
         }
@@ -310,60 +315,13 @@ namespace MonBazouCoop
 
             try
             {
-                int targetHash = HashIdle;
-                bool isSit = false;
-                bool isWalk = false;
+                _anim.enabled = true;
+                bool isWalk = _pose == PlayerPoseMode.Walking;
+                bool isSit = _pose == PlayerPoseMode.Sitting;
 
-                switch (_pose)
-                {
-                    case PlayerPoseMode.Walking:
-                        targetHash = HashWalk;
-                        isWalk = true;
-                        break;
-                    case PlayerPoseMode.Sitting:
-                        targetHash = _anim.HasState(0, HashSit) ? HashSit : HashDrive;
-                        isSit = true;
-                        break;
-                    case PlayerPoseMode.Lying:
-                    case PlayerPoseMode.Idle:
-                    default:
-                        targetHash = HashIdle;
-                        break;
-                }
-
-                // Сброс и установка параметров Animator, если они есть в контроллере NPC
-                foreach (var p in _anim.parameters)
-                {
-                    string n = p.name;
-                    if (p.type == AnimatorControllerParameterType.Bool)
-                    {
-                        if (n.IndexOf("walk", StringComparison.OrdinalIgnoreCase) >= 0)
-                            _anim.SetBool(p.nameHash, isWalk);
-                        else if (n.IndexOf("sit", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                 n.IndexOf("driv", StringComparison.OrdinalIgnoreCase) >= 0)
-                            _anim.SetBool(p.nameHash, isSit);
-                        else if (n.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0)
-                            _anim.SetBool(p.nameHash, !isWalk && !isSit);
-                    }
-                    else if (p.type == AnimatorControllerParameterType.Int)
-                    {
-                        if (n.IndexOf("pose", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            n.IndexOf("state", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            // ActorPose: Idle=1, Idle_Sitting=2, Walking=4
-                            int val = isWalk ? 4 : (isSit ? 2 : 1);
-                            _anim.SetInteger(p.nameHash, val);
-                        }
-                    }
-                    else if (p.type == AnimatorControllerParameterType.Float)
-                    {
-                        if (n.IndexOf("speed", StringComparison.OrdinalIgnoreCase) >= 0)
-                            _anim.SetFloat(p.nameHash, isWalk ? 1f : 0f);
-                    }
-                }
-
-                if (_anim.HasState(0, targetHash))
-                    _anim.CrossFadeInFixedTime(targetHash, 0.14f, 0);
+                _anim.SetBool("isWalking", isWalk);
+                _anim.SetBool("isDriving", false);
+                _anim.SetBool("isSitting", isSit);
             }
             catch { }
         }
