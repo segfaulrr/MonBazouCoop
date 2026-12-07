@@ -247,7 +247,7 @@ namespace MonBazouCoop
                 bool isLying = _targetPose == PlayerPoseMode.Lying;
                 Quaternion targetBodyRot = isLying ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.identity;
                 Vector3 targetBodyPos = isLying ? new Vector3(0f, 0.22f, 0.65f) : Vector3.zero;
-                float targetScaleY = (!isLying && _targetCrouch) ? 0.68f : 1.0f;
+                float targetScaleY = (_poseController == null && !isLying && _targetCrouch) ? 0.68f : 1.0f;
 
                 _bodyPivot.localRotation = Quaternion.Slerp(_bodyPivot.localRotation, targetBodyRot, dt * 12f);
                 _bodyPivot.localPosition = Vector3.Lerp(_bodyPivot.localPosition, targetBodyPos, dt * 12f);

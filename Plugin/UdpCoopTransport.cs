@@ -80,18 +80,21 @@ namespace MonBazouCoop
             _remoteEp = null;
         }
 
+        private static float NetNow => Environment.TickCount / 1000f;
+
         public void Tick(CoopConfig cfg, float now)
         {
             if (!_running) return;
-            if (cfg.Mode == CoopMode.Client && _remoteEp != null && now - _lastHelloSent >= 1.0f)
+            float t = NetNow;
+            if (cfg.Mode == CoopMode.Client && _remoteEp != null && t - _lastHelloSent >= 1.0f)
             {
-                if (!IsConnected || now - _lastPacketReceivedTime > 3.0f)
+                if (!IsConnected || t - _lastPacketReceivedTime > 3.0f)
                 {
-                    _lastHelloSent = now;
+                    _lastHelloSent = t;
                     SendBytes(CoopPackets.BuildHello(cfg.PlayerName));
                 }
             }
-            if (IsConnected && now - _lastPacketReceivedTime > 8.0f)
+            if (IsConnected && t - _lastPacketReceivedTime > 8.0f)
                 IsConnected = false;
         }
 
@@ -124,7 +127,8 @@ namespace MonBazouCoop
             if (_remoteEp == null || type == PacketType.Hello)
                 _remoteEp = sender;
 
-            _lastPacketReceivedTime = Time.unscaledTime;
+            bool wasConnected = IsConnected;
+            _lastPacketReceivedTime = NetNow;
             IsConnected = true;
 
             switch (type)
@@ -134,15 +138,17 @@ namespace MonBazouCoop
                     rp.Name = br.ReadString();
                     RemotePlayer = rp;
                     SendBytes(CoopPackets.BuildSimple(PacketType.Welcome));
-                    IncomingChats.Enqueue($"[UDP] {rp.Name} подключился!");
+                    if (!wasConnected)
+                        IncomingChats.Enqueue($"[UDP] {rp.Name} подключился!");
                     break;
 
                 case PacketType.Welcome:
-                    IncomingChats.Enqueue("[UDP] Подключение к хосту установлено!");
+                    if (!wasConnected)
+                        IncomingChats.Enqueue("[UDP] Подключение к хосту установлено!");
                     break;
 
                 case PacketType.PlayerState:
-                    RemotePlayer = CoopPackets.ReadPlayerState(br, Time.unscaledTime);
+                    RemotePlayer = CoopPackets.ReadPlayerState(br, NetNow);
                     HasRemotePlayer = true;
                     break;
 
@@ -159,7 +165,7 @@ namespace MonBazouCoop
                         Vel = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                         EngineRunning = br.ReadBoolean(),
                         SteerAngle = br.ReadSingle(),
-                        LastUpdateTime = Time.unscaledTime
+                        LastUpdateTime = NetNow
                     });
                     break;
 

@@ -143,7 +143,7 @@ namespace MonBazouCoop
             {
                 var found = UnityEngine.Object.FindObjectsOfType<NWH.Vehicle>()
                     .Where(v => v != null && v.gameObject != null)
-                    .OrderBy(v => v.gameObject.name, StringComparer.Ordinal)
+                    .OrderBy(v => GetPath(v.transform), StringComparer.Ordinal)
                     .ToList();
                 _vehicles.Clear();
                 _vehicles.AddRange(found);
@@ -216,15 +216,16 @@ namespace MonBazouCoop
                 _prevPosTime = now;
                 _hasPrevPos = true;
 
-                if (localSleeping)
+                var pState = _gameplay.Get_PlayerState;
+                if (localSleeping || pState == PlayerState.InCreeper)
                 {
                     pose = (byte)PlayerPoseMode.Lying;
                 }
-                else if (vehicleIdx >= 0)
+                else if (pState == PlayerState.InVehicle_Driver || vehicleIdx >= 0)
                 {
                     pose = (byte)PlayerPoseMode.Driving;
                 }
-                else if (crouch)
+                else if (pState == PlayerState.InVehicle_Passenger || pState == PlayerState.InFurnitureChair || crouch)
                 {
                     pose = (byte)PlayerPoseMode.Sitting;
                 }
@@ -615,11 +616,7 @@ namespace MonBazouCoop
                     if (tr != null && tr.Get_IsOpen != st.IsOpen)
                     {
                         if (!st.IsOpen) tr.CloseTrunk();
-                        else
-                        {
-                            var btn = tr.transform.root.GetComponentInChildren<Vehicle_Trunk_Button>(true);
-                            if (btn != null) btn.MouseDown();
-                        }
+                        else tr.Release();
                     }
                 }
                 else if (st.Kind == 3 && st.Index >= 0 && st.Index < _vehHoods.Count)
