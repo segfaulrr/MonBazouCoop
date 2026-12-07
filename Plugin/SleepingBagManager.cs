@@ -22,41 +22,9 @@ namespace MonBazouCoop
         private void EnsureAssetsLoaded()
         {
             if (_cachedMesh != null && _cachedMat != null) return;
-
-            string assetsDir = Path.Combine(Paths.PluginPath, "MonBazouCoop_Assets");
-            string objPath = Path.Combine(assetsDir, "sleeping_bag.obj");
-            string texPath = Path.Combine(assetsDir, "sleeping_bag.png");
-
-            try
-            {
-                if (File.Exists(objPath))
-                    _cachedMesh = LoadObjMesh(objPath);
-            }
-            catch { }
-
-            if (_cachedMesh == null)
-                _cachedMesh = BuildFallbackMesh();
-
-            _cachedMat = new Material(Shader.Find("Standard"));
-            _cachedMat.color = Color.white;
-            try
-            {
-                if (File.Exists(texPath))
-                {
-                    byte[] bytes = File.ReadAllBytes(texPath);
-                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-                    if (ImageConversion.LoadImage(tex, bytes))
-                        _cachedMat.mainTexture = tex;
-                }
-                else
-                {
-                    _cachedMat.color = new Color(0.18f, 0.42f, 0.25f);
-                }
-            }
-            catch
-            {
-                _cachedMat.color = new Color(0.18f, 0.42f, 0.25f);
-            }
+            try { _cachedMesh = ObjAssetLoader.LoadObj("sleeping_bag.obj"); } catch { }
+            if (_cachedMesh == null) _cachedMesh = BuildFallbackMesh();
+            _cachedMat = ObjAssetLoader.LoadTextureMaterial("sleeping_bag.png", new Color(0.18f, 0.42f, 0.25f));
         }
 
         private GameObject CreateBagObject(string name, bool withCollider)

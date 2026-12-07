@@ -485,17 +485,25 @@ namespace MonBazouCoop
                     konig = _vehicles.FirstOrDefault(v => v != null && v.gameObject.name.IndexOf("Konig", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (konig == null) return false;
 
-                Vector3 offset = konig.transform.right * 3.8f + Vector3.up * 0.25f;
-                var carClone = UnityEngine.Object.Instantiate(konig.gameObject, konig.transform.position + offset, konig.transform.rotation);
+                Vector3 carPos = konig.transform.position + konig.transform.right * 3.8f + Vector3.up * 0.25f;
+                var carClone = UnityEngine.Object.Instantiate(konig.gameObject, carPos, konig.transform.rotation);
                 carClone.name = konig.gameObject.name;
 
-                // Клонируем все не установленные детали проектной машины вокруг дома/гаража
+                // Спавним красивую гаражную тумбочку-стеллаж из Blender рядом с 2-й машиной
+                Vector3 cabProbe = konig.transform.position + konig.transform.right * 6.8f + Vector3.up * 1.5f;
+                Vector3 cabPos = konig.transform.position + konig.transform.right * 6.8f;
+                if (Physics.Raycast(cabProbe, Vector3.down, out RaycastHit cabHit, 5.0f, ~0, QueryTriggerInteraction.Ignore))
+                    cabPos = cabHit.point + Vector3.up * 0.01f;
+
+                var cabGo = BuildPartsCabinetObject(cabPos, konig.transform.rotation);
+
+                // Собираем все неприкрученные детали проектной машины вокруг дома/гаража
                 var looseParts = UnityEngine.Object.FindObjectsOfType<InteractableItems>()
                     .Where(it => it != null && it.gameObject.activeInHierarchy && it.GetComponentInParent<NWH.Vehicle>() == null)
                     .ToList();
 
                 Vector3 kPos = konig.transform.position;
-                int partCount = 0;
+                var clonedParts = new List<(GameObject go, float size)>();
                 foreach (var item in looseParts)
                 {
                     if ((item.transform.position - kPos).sqrMagnitude > 2025f) continue; // 45м
@@ -511,11 +519,50 @@ namespace MonBazouCoop
                     if (!isCarPart) continue;
                     try
                     {
-                        var pClone = UnityEngine.Object.Instantiate(item.gameObject, item.transform.position + offset, item.transform.rotation);
+                        var pClone = UnityEngine.Object.Instantiate(item.gameObject, cabPos + Vector3.up * 2.0f, cabGo.transform.rotation);
                         pClone.name = item.gameObject.name;
-                        partCount++;
+                        float sz = 0.35f;
+                        var col = pClone.GetComponentInChildren<Collider>();
+                        if (col != null) sz = col.bounds.size.magnitude;
+                        clonedParts.Add((pClone, sz));
                     }
                     catch { }
+                }
+
+                // Красиво раскладываем детали: мелкие и средние — на 3 полки тумбочки, крупные — аккуратным рядом у верстака
+                clonedParts.Sort((a, b) => a.size.CompareTo(b.size));
+                float[] shelfY = new float[] { 0.24f, 0.68f, 1.12f, 1.56f };
+                int shelfSlot = 0;
+                int bigIdx = 0;
+                foreach (var entry in clonedParts)
+                {
+                    var pGo = entry.go;
+                    Vector3 targetWorld;
+                    if (entry.size <= 0.78f && shelfSlot < 36)
+                    {
+                        int tier = (shelfSlot / 9) % shelfY.Length;
+                        int colIdx = shelfSlot % 9;
+                        float lx = -1.05f + colIdx * 0.26f;
+                        float lz = ((shelfSlot / 9) % 2 == 0) ? 0.14f : -0.14f;
+                        targetWorld = cabGo.transform.TransformPoint(new Vector3(lx, shelfY[tier], lz));
+                        shelfSlot++;
+                    }
+                    else
+                    {
+                        float lx = -1.2f + (bigIdx % 6) * 0.62f;
+                        float lz = 0.85f + (bigIdx / 6) * 0.65f;
+                        targetWorld = cabGo.transform.TransformPoint(new Vector3(lx, 0.28f, lz));
+                        bigIdx++;
+                    }
+
+                    pGo.transform.position = targetWorld;
+                    pGo.transform.rotation = cabGo.transform.rotation;
+                    var rb = pGo.GetComponent<Rigidbody>();
+                    if (rb != null)
+                    {
+                        rb.velocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                    }
                 }
 
                 _secondCarSpawned = true;
@@ -525,7 +572,7 @@ namespace MonBazouCoop
                 RefreshVehiclesIfNeeded();
                 RefreshItemsIfNeeded();
                 RefreshDoorsIfNeeded();
-                ShowNotice("Кооператив", $"Создана 2-я проектная машина + {partCount} деталей!");
+                ShowNotice("Кооператив", $"Создана 2-я машина и тумбочка с {clonedParts.Count} деталями!");
                 return true;
             }
             catch (Exception ex)
@@ -533,6 +580,40 @@ namespace MonBazouCoop
                 Plugin.Log?.LogWarning("SpawnSecondProjectCarWithParts error: " + ex.Message);
                 return false;
             }
+        }
+
+        private static GameObject BuildPartsCabinetObject(Vector3 pos, Quaternion rot)
+        {
+            var go = new GameObject("MonBazouCoop_PartsCabinet");
+            go.transform.position = pos;
+            go.transform.rotation = rot;
+
+            Mesh mesh = null;
+            try { mesh = ObjAssetLoader.LoadObj("parts_cabinet.obj"); } catch { }
+            if (mesh != null)
+            {
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = ObjAssetLoader.LoadTextureMaterial("parts_cabinet.png", new Color(0.62f, 0.12f, 0.10f));
+            }
+
+            // Коллайдеры для 4 полок и задней стенки, чтобы детали не проваливались
+            foreach (float sy in new float[] { 0.14f, 0.58f, 1.02f, 1.44f })
+            {
+                var shelf = new GameObject("ShelfCollider");
+                shelf.transform.SetParent(go.transform, false);
+                shelf.transform.localPosition = new Vector3(0f, sy, 0f);
+                var bc = shelf.AddComponent<BoxCollider>();
+                bc.size = new Vector3(2.74f, 0.05f, 0.80f);
+            }
+            var back = new GameObject("BackCollider");
+            back.transform.SetParent(go.transform, false);
+            back.transform.localPosition = new Vector3(0f, 0.90f, -0.40f);
+            var bbc = back.AddComponent<BoxCollider>();
+            bbc.size = new Vector3(2.74f, 1.65f, 0.04f);
+
+            return go;
         }
 
         private void RefreshItemsIfNeeded()
