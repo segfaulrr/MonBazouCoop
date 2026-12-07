@@ -356,51 +356,65 @@ namespace MonBazouCoop
                 _rFoot = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
             }
 
-            // Fallback для Generic-ригов (поиск костей по имени)
+            // Fallback для Generic-ригов (поиск костей по имени с учётом L_/R_ и _L/_R)
             var all = _anim.GetComponentsInChildren<Transform>(true);
-            if (_hips == null) _hips = FindBone(all, "hips", "pelvis");
-            if (_spine == null) _spine = FindBone(all, "spine");
+            if (_hips == null) _hips = FindBone(all, "hips", "pelvis", "root");
+            if (_spine == null) _spine = FindBone(all, "spine", "chest", "torso");
             if (_head == null) _head = FindBone(all, "head");
 
-            if (_lUpperArm == null) _lUpperArm = FindLimbBone(all, true, "upperarm", "upper_arm", "shoulder");
-            if (_lLowerArm == null) _lLowerArm = FindLimbBone(all, true, "forearm", "lowerarm", "lower_arm");
-            if (_lHand == null) _lHand = FindLimbBone(all, true, "hand");
+            if (_lUpperArm == null) _lUpperArm = FindLimbBone(all, true, "upperarm", "upper_arm", "shoulder", "bicep", "arm");
+            if (_lLowerArm == null) _lLowerArm = FindLimbBone(all, true, "forearm", "lowerarm", "lower_arm", "elbow");
+            if (_lHand == null) _lHand = FindLimbBone(all, true, "hand", "wrist");
 
-            if (_rUpperArm == null) _rUpperArm = FindLimbBone(all, false, "upperarm", "upper_arm", "shoulder");
-            if (_rLowerArm == null) _rLowerArm = FindLimbBone(all, false, "forearm", "lowerarm", "lower_arm");
-            if (_rHand == null) _rHand = FindLimbBone(all, false, "hand");
+            if (_rUpperArm == null) _rUpperArm = FindLimbBone(all, false, "upperarm", "upper_arm", "shoulder", "bicep", "arm");
+            if (_rLowerArm == null) _rLowerArm = FindLimbBone(all, false, "forearm", "lowerarm", "lower_arm", "elbow");
+            if (_rHand == null) _rHand = FindLimbBone(all, false, "hand", "wrist");
 
-            if (_lUpperLeg == null) _lUpperLeg = FindLimbBone(all, true, "upleg", "upperleg", "upper_leg", "thigh");
-            if (_lLowerLeg == null) _lLowerLeg = FindLimbBone(all, true, "lowerleg", "lower_leg", "calf", "shin", "leg");
-            if (_lFoot == null) _lFoot = FindLimbBone(all, true, "foot");
+            if (_lUpperLeg == null) _lUpperLeg = FindLimbBone(all, true, "upleg", "upperleg", "upper_leg", "thigh", "hip", "leg");
+            if (_lLowerLeg == null) _lLowerLeg = FindLimbBone(all, true, "lowerleg", "lower_leg", "calf", "shin", "knee");
+            if (_lFoot == null) _lFoot = FindLimbBone(all, true, "foot", "ankle");
 
-            if (_rUpperLeg == null) _rUpperLeg = FindLimbBone(all, false, "upleg", "upperleg", "upper_leg", "thigh");
-            if (_rLowerLeg == null) _rLowerLeg = FindLimbBone(all, false, "lowerleg", "lower_leg", "calf", "shin", "leg");
-            if (_rFoot == null) _rFoot = FindLimbBone(all, false, "foot");
+            if (_rUpperLeg == null) _rUpperLeg = FindLimbBone(all, false, "upleg", "upperleg", "upper_leg", "thigh", "hip", "leg");
+            if (_rLowerLeg == null) _rLowerLeg = FindLimbBone(all, false, "lowerleg", "lower_leg", "calf", "shin", "knee");
+            if (_rFoot == null) _rFoot = FindLimbBone(all, false, "foot", "ankle");
+
+            // Если нижние кости не нашлись по имени, пробуем взять первого ребёнка у бедра/плеча
+            if (_lUpperLeg != null && _lLowerLeg == null && _lUpperLeg.childCount > 0) _lLowerLeg = _lUpperLeg.GetChild(0);
+            if (_lLowerLeg != null && _lFoot == null && _lLowerLeg.childCount > 0) _lFoot = _lLowerLeg.GetChild(0);
+            if (_rUpperLeg != null && _rLowerLeg == null && _rUpperLeg.childCount > 0) _rLowerLeg = _rUpperLeg.GetChild(0);
+            if (_rLowerLeg != null && _rFoot == null && _rLowerLeg.childCount > 0) _rFoot = _rLowerLeg.GetChild(0);
+
+            if (_lUpperArm != null && _lLowerArm == null && _lUpperArm.childCount > 0) _lLowerArm = _lUpperArm.GetChild(0);
+            if (_lLowerArm != null && _lHand == null && _lLowerArm.childCount > 0) _lHand = _lLowerArm.GetChild(0);
+            if (_rUpperArm != null && _rLowerArm == null && _rUpperArm.childCount > 0) _rLowerArm = _rUpperArm.GetChild(0);
+            if (_rLowerArm != null && _rHand == null && _rLowerArm.childCount > 0) _rHand = _rLowerArm.GetChild(0);
         }
 
         private static Transform FindBone(Transform[] all, params string[] keys)
         {
-            foreach (var t in all)
+            foreach (var k in keys)
             {
-                string n = t.name.ToLowerInvariant();
-                foreach (var k in keys)
-                    if (n.Contains(k)) return t;
+                foreach (var t in all)
+                {
+                    if (t.name.ToLowerInvariant().Contains(k)) return t;
+                }
             }
             return null;
         }
 
         private static Transform FindLimbBone(Transform[] all, bool left, params string[] keys)
         {
-            foreach (var t in all)
+            foreach (var k in keys)
             {
-                string n = t.name.ToLowerInvariant();
-                bool isL = n.Contains("left") || n.EndsWith("_l") || n.EndsWith(".l") || n.Contains(" l ");
-                bool isR = n.Contains("right") || n.EndsWith("_r") || n.EndsWith(".r") || n.Contains(" r ");
-                if (left && !isL) continue;
-                if (!left && !isR) continue;
-                foreach (var k in keys)
+                foreach (var t in all)
+                {
+                    string n = t.name.ToLowerInvariant();
+                    bool isL = n.Contains("left") || n.EndsWith("_l") || n.EndsWith(".l") || n.StartsWith("l_") || n.StartsWith("l.") || n.Contains("_l_") || n.Contains(".l.") || n.Contains(" l ");
+                    bool isR = n.Contains("right") || n.EndsWith("_r") || n.EndsWith(".r") || n.StartsWith("r_") || n.StartsWith("r.") || n.Contains("_r_") || n.Contains(".r.") || n.Contains(" r ");
+                    if (left && !isL) continue;
+                    if (!left && !isR) continue;
                     if (n.Contains(k)) return t;
+                }
             }
             return null;
         }
@@ -430,8 +444,8 @@ namespace MonBazouCoop
                 if (_rUpperLeg != null) _rUpperLegBind = _rUpperLeg.localRotation;
                 if (_rLowerLeg != null) _rLowerLegBind = _rLowerLeg.localRotation;
 
-                _canProceduralRig = _lUpperLeg != null && _lLowerLeg != null && _rUpperLeg != null && _rLowerLeg != null
-                                    && _lUpperArm != null && _lLowerArm != null && _rUpperArm != null && _rLowerArm != null;
+                _canProceduralRig = _lUpperLeg != null && _rUpperLeg != null;
+                Plugin.Log?.LogInfo($"RemoteAvatar rig: isHuman={_anim.isHuman}, canProc={_canProceduralRig}, hips={_hips?.name}, lLeg={_lUpperLeg?.name}->{_lLowerLeg?.name}, lArm={_lUpperArm?.name}->{_lLowerArm?.name}");
                 _hasBindPose = true;
                 _anim.enabled = !_canProceduralRig;
             }
