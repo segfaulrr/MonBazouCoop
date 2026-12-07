@@ -199,6 +199,9 @@ namespace MonBazouCoop
             while (_net.IncomingSugarShack.TryDequeue(out var sst))
                 _sync.ApplyRemoteSugarShack(sst);
 
+            while (_net.IncomingSpawnSecondCar.TryDequeue(out _))
+                _sync.SpawnSecondProjectCarWithParts();
+
             while (_net.IncomingWorldSync.TryDequeue(out var ws))
             {
                 if (_cfg.Mode == CoopMode.Client)
@@ -241,8 +244,8 @@ namespace MonBazouCoop
                 _sync.ReadLocalPlayer(_bags.LocalSleeping, out var pos, out float yaw, out float pitch, out bool crouch, out bool run, out int vehIdx, out string hold, out byte pose, out byte holdMode);
                 _net.SendPlayerState(_cfg.PlayerName, pos, yaw, pitch, crouch, run, vehIdx, hold, pose, holdMode, _bags.LocalSleeping, _bags.HasLocalBag, _bags.LocalBagPos, _bags.LocalBagYaw);
 
-                if (vehIdx >= 0 && _sync.TryReadVehicle(vehIdx, out var vpos, out var vrot, out var vvel, out bool eng, out float steer))
-                    _net.SendVehicleState(vehIdx, vpos, vrot, vvel, eng, steer);
+                if (vehIdx >= 0 && _sync.TryReadVehicle(vehIdx, out string vKey, out var vpos, out var vrot, out var vvel, out bool eng, out float steer))
+                    _net.SendVehicleState(vKey, vpos, vrot, vvel, eng, steer);
 
                 if (_cfg.Mode == CoopMode.Host && now >= _nextRoundRobinVeh)
                 {
@@ -499,6 +502,14 @@ namespace MonBazouCoop
                         _net.SendGiftCash(100);
                 }
                 GUILayout.EndHorizontal();
+                if (_cfg.Mode == CoopMode.Host)
+                {
+                    if (GUILayout.Button("2-я проектная машина + детали (для друга)", GUILayout.Height(26)))
+                    {
+                        if (_sync.SpawnSecondProjectCarWithParts())
+                            _net.SendSpawnSecondCar();
+                    }
+                }
                 GUI.enabled = true;
 
                 GUILayout.Space(6);

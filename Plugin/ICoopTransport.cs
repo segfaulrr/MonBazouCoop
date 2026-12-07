@@ -19,6 +19,7 @@ namespace MonBazouCoop
         ConcurrentQueue<RemoteDoorState> IncomingDoors { get; }
         ConcurrentQueue<RemotePlantState> IncomingPlants { get; }
         ConcurrentQueue<RemoteSugarShackState> IncomingSugarShack { get; }
+        ConcurrentQueue<bool> IncomingSpawnSecondCar { get; }
 
         void Start(CoopConfig cfg);
         void Stop();
@@ -28,12 +29,13 @@ namespace MonBazouCoop
             string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
             int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
             bool hasBag, Vector3 bagPos, float bagYaw);
-        void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer);
+        void SendVehicleState(string vehKey, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer);
         void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx);
         void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot);
         void SendDoorState(byte kind, int idx, bool isOpen);
         void SendPlantSync(RemotePlantState st);
         void SendSugarShackSync(RemoteSugarShackState st);
+        void SendSpawnSecondCar();
         void SendChat(string text);
         void SendGiftCash(int amount);
         void SendWakeUp();

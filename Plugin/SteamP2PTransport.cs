@@ -46,6 +46,7 @@ namespace MonBazouCoop
         public ConcurrentQueue<RemoteDoorState> IncomingDoors { get; } = new ConcurrentQueue<RemoteDoorState>();
         public ConcurrentQueue<RemotePlantState> IncomingPlants { get; } = new ConcurrentQueue<RemotePlantState>();
         public ConcurrentQueue<RemoteSugarShackState> IncomingSugarShack { get; } = new ConcurrentQueue<RemoteSugarShackState>();
+        public ConcurrentQueue<bool> IncomingSpawnSecondCar { get; } = new ConcurrentQueue<bool>();
 
         public static bool EnsureSteamInitialized()
         {
@@ -290,7 +291,7 @@ namespace MonBazouCoop
                 case PacketType.VehicleState:
                     IncomingVehicles.Enqueue(new RemoteVehicleState
                     {
-                        Index = br.ReadInt32(),
+                        VehicleKey = br.ReadString(),
                         Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                         Rot = new Quaternion(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                         Vel = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
@@ -318,6 +319,10 @@ namespace MonBazouCoop
 
                 case PacketType.SugarShackSync:
                     IncomingSugarShack.Enqueue(CoopPackets.ReadSugarShackSync(br));
+                    break;
+
+                case PacketType.SpawnSecondCar:
+                    IncomingSpawnSecondCar.Enqueue(true);
                     break;
 
                 case PacketType.Chat:
@@ -353,8 +358,8 @@ namespace MonBazouCoop
             bool hasBag, Vector3 bagPos, float bagYaw)
             => SendRaw(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding, pose, holdMode, sleeping, hasBag, bagPos, bagYaw), false);
 
-        public void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
-            => SendRaw(CoopPackets.BuildVehicleState(idx, pos, rot, vel, engine, steer), false);
+        public void SendVehicleState(string vehKey, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
+            => SendRaw(CoopPackets.BuildVehicleState(vehKey, pos, rot, vel, engine, steer), false);
 
         public void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx)
             => SendRaw(CoopPackets.BuildWorldSync(hour, minute, cash, day, weatherIdx), true);
@@ -370,6 +375,9 @@ namespace MonBazouCoop
 
         public void SendSugarShackSync(RemoteSugarShackState st)
             => SendRaw(CoopPackets.BuildSugarShackSync(st), false);
+
+        public void SendSpawnSecondCar()
+            => SendRaw(CoopPackets.BuildSimple(PacketType.SpawnSecondCar), true);
 
         public void SendChat(string text)
             => SendRaw(CoopPackets.BuildChat(text), true);

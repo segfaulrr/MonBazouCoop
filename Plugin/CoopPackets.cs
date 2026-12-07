@@ -18,7 +18,8 @@ namespace MonBazouCoop
         ItemSync = 10,
         DoorState = 11,
         PlantSync = 12,
-        SugarShackSync = 13
+        SugarShackSync = 13,
+        SpawnSecondCar = 14
     }
 
     public struct RemotePlantState
@@ -93,7 +94,7 @@ namespace MonBazouCoop
 
     public struct RemoteVehicleState
     {
-        public int Index;
+        public string VehicleKey;
         public Vector3 Pos;
         public Quaternion Rot;
         public Vector3 Vel;
@@ -162,12 +163,12 @@ namespace MonBazouCoop
             };
         }
 
-        public static byte[] BuildVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
+        public static byte[] BuildVehicleState(string vehKey, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
         {
             using var ms = new MemoryStream();
             using var bw = new BinaryWriter(ms, Encoding.UTF8);
             bw.Write((byte)PacketType.VehicleState);
-            bw.Write(idx);
+            bw.Write(vehKey ?? "");
             bw.Write(pos.x); bw.Write(pos.y); bw.Write(pos.z);
             bw.Write(rot.x); bw.Write(rot.y); bw.Write(rot.z); bw.Write(rot.w);
             bw.Write(vel.x); bw.Write(vel.y); bw.Write(vel.z);

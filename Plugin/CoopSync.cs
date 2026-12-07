@@ -15,7 +15,11 @@ namespace MonBazouCoop
         private float _nextLookupTime;
 
         private readonly List<NWH.Vehicle> _vehicles = new List<NWH.Vehicle>();
-        private readonly Dictionary<int, float> _remoteControlTimers = new Dictionary<int, float>();
+        private readonly Dictionary<string, NWH.Vehicle> _vehicleByKey = new Dictionary<string, NWH.Vehicle>();
+        private readonly Dictionary<NWH.Vehicle, string> _keyByVehicle = new Dictionary<NWH.Vehicle, string>();
+        private readonly List<string> _vehicleKeys = new List<string>();
+        private readonly Dictionary<string, float> _remoteControlTimers = new Dictionary<string, float>();
+        private bool _secondCarSpawned;
         private readonly Dictionary<int, Vector3> _trackedItemPos = new Dictionary<int, Vector3>();
         private readonly List<InteractableItems> _cachedItems = new List<InteractableItems>();
         private readonly List<Furniture_Door> _furnDoors = new List<Furniture_Door>();
@@ -58,7 +62,11 @@ namespace MonBazouCoop
             _cash = null;
             _eventMsg = null;
             _vehicles.Clear();
+            _vehicleByKey.Clear();
+            _keyByVehicle.Clear();
+            _vehicleKeys.Clear();
             _remoteControlTimers.Clear();
+            _secondCarSpawned = false;
             _trackedItemPos.Clear();
             _cachedItems.Clear();
             _furnDoors.Clear();
@@ -136,10 +144,27 @@ namespace MonBazouCoop
             catch { }
         }
 
+        private static bool IsAiTrafficVehicle(NWH.Vehicle v)
+        {
+            if (v == null || v.gameObject == null) return true;
+            string n = v.gameObject.name;
+            if (n.IndexOf("AI_", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("SchoolBus", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Traffic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("MeetCar", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            foreach (var mb in v.GetComponents<MonoBehaviour>())
+            {
+                if (mb != null && mb.GetType().Name.StartsWith("AI_", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public void RefreshVehiclesIfNeeded()
         {
             if (Time.unscaledTime < _nextVehicleScan && _vehicles.Count > 0) return;
-            _nextVehicleScan = Time.unscaledTime + 5.0f;
+            _nextVehicleScan = Time.unscaledTime + 4.0f;
             try
             {
                 var found = UnityEngine.Object.FindObjectsOfType<NWH.Vehicle>()
@@ -148,6 +173,21 @@ namespace MonBazouCoop
                     .ToList();
                 _vehicles.Clear();
                 _vehicles.AddRange(found);
+                _vehicleByKey.Clear();
+                _keyByVehicle.Clear();
+                _vehicleKeys.Clear();
+
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var v in found)
+                {
+                    string baseName = v.gameObject.name;
+                    counts.TryGetValue(baseName, out int c);
+                    counts[baseName] = c + 1;
+                    string key = $"{baseName}#{c}";
+                    _vehicleByKey[key] = v;
+                    _keyByVehicle[v] = key;
+                    _vehicleKeys.Add(key);
+                }
             }
             catch { }
         }
@@ -274,12 +314,12 @@ namespace MonBazouCoop
             catch { return -1; }
         }
 
-        public bool TryReadVehicle(int idx, out Vector3 pos, out Quaternion rot, out Vector3 vel, out bool engine, out float steer)
+        public bool TryReadVehicle(int idx, out string vehKey, out Vector3 pos, out Quaternion rot, out Vector3 vel, out bool engine, out float steer)
         {
-            pos = Vector3.zero; rot = Quaternion.identity; vel = Vector3.zero; engine = false; steer = 0f;
+            vehKey = ""; pos = Vector3.zero; rot = Quaternion.identity; vel = Vector3.zero; engine = false; steer = 0f;
             if (idx < 0 || idx >= _vehicles.Count) return false;
             var v = _vehicles[idx];
-            if (v == null) return false;
+            if (v == null || !_keyByVehicle.TryGetValue(v, out vehKey)) return false;
             pos = v.transform.position;
             rot = v.transform.rotation;
             var rb = v.GetComponent<Rigidbody>();
@@ -294,16 +334,15 @@ namespace MonBazouCoop
 
         public void ApplyRemoteVehicle(RemoteVehicleState st)
         {
+            if (string.IsNullOrEmpty(st.VehicleKey)) return;
             RefreshVehiclesIfNeeded();
-            if (st.Index < 0 || st.Index >= _vehicles.Count) return;
-            var v = _vehicles[st.Index];
-            if (v == null) return;
+            if (!_vehicleByKey.TryGetValue(st.VehicleKey, out var v) || v == null) return;
 
             // Не перезаписываем машину, если мы сами сейчас в ней сидим за рулём
             if (_gameplay != null && _gameplay.Get_CurrentVehicleController == v)
                 return;
 
-            _remoteControlTimers[st.Index] = Time.unscaledTime;
+            _remoteControlTimers[st.VehicleKey] = Time.unscaledTime;
             v.transform.position = Vector3.Lerp(v.transform.position, st.Pos, 0.45f);
             v.transform.rotation = Quaternion.Slerp(v.transform.rotation, st.Rot, 0.45f);
             var rb = v.GetComponent<Rigidbody>();
@@ -423,10 +462,77 @@ namespace MonBazouCoop
             _vehicleSyncCursor = (_vehicleSyncCursor + 1) % _vehicles.Count;
             int idx = _vehicleSyncCursor;
             if (idx == localVehIdx) return;
-            if (_remoteControlTimers.TryGetValue(idx, out float t) && Time.unscaledTime - t < 3.0f) return;
+            var v = _vehicles[idx];
+            if (IsAiTrafficVehicle(v)) return;
+            if (!_keyByVehicle.TryGetValue(v, out string key)) return;
+            if (_remoteControlTimers.TryGetValue(key, out float t) && Time.unscaledTime - t < 3.0f) return;
 
-            if (TryReadVehicle(idx, out var pos, out var rot, out var vel, out bool eng, out float steer))
-                net.SendVehicleState(idx, pos, rot, vel, eng, steer);
+            if (TryReadVehicle(idx, out string vk, out var pos, out var rot, out var vel, out bool eng, out float steer))
+                net.SendVehicleState(vk, pos, rot, vel, eng, steer);
+        }
+
+        public bool SpawnSecondProjectCarWithParts()
+        {
+            if (_secondCarSpawned) return false;
+            try
+            {
+                RefreshVehiclesIfNeeded();
+                NWH.Vehicle konig = null;
+                var seat = UnityEngine.Object.FindObjectOfType<Konig_Seat>();
+                if (seat != null)
+                    konig = seat.GetComponentInParent<NWH.Vehicle>();
+                if (konig == null)
+                    konig = _vehicles.FirstOrDefault(v => v != null && v.gameObject.name.IndexOf("Konig", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (konig == null) return false;
+
+                Vector3 offset = konig.transform.right * 3.8f + Vector3.up * 0.25f;
+                var carClone = UnityEngine.Object.Instantiate(konig.gameObject, konig.transform.position + offset, konig.transform.rotation);
+                carClone.name = konig.gameObject.name;
+
+                // Клонируем все не установленные детали проектной машины вокруг дома/гаража
+                var looseParts = UnityEngine.Object.FindObjectsOfType<InteractableItems>()
+                    .Where(it => it != null && it.gameObject.activeInHierarchy && it.GetComponentInParent<NWH.Vehicle>() == null)
+                    .ToList();
+
+                Vector3 kPos = konig.transform.position;
+                int partCount = 0;
+                foreach (var item in looseParts)
+                {
+                    if ((item.transform.position - kPos).sqrMagnitude > 2025f) continue; // 45м
+                    bool isCarPart = false;
+                    foreach (var mb in item.GetComponents<MonoBehaviour>())
+                    {
+                        if (mb != null && mb.GetType().Name.StartsWith("Part_", StringComparison.OrdinalIgnoreCase))
+                        {
+                            isCarPart = true;
+                            break;
+                        }
+                    }
+                    if (!isCarPart) continue;
+                    try
+                    {
+                        var pClone = UnityEngine.Object.Instantiate(item.gameObject, item.transform.position + offset, item.transform.rotation);
+                        pClone.name = item.gameObject.name;
+                        partCount++;
+                    }
+                    catch { }
+                }
+
+                _secondCarSpawned = true;
+                _nextVehicleScan = 0f;
+                _nextItemScan = 0f;
+                _nextDoorScan = 0f;
+                RefreshVehiclesIfNeeded();
+                RefreshItemsIfNeeded();
+                RefreshDoorsIfNeeded();
+                ShowNotice("Кооператив", $"Создана 2-я проектная машина + {partCount} деталей!");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogWarning("SpawnSecondProjectCarWithParts error: " + ex.Message);
+                return false;
+            }
         }
 
         private void RefreshItemsIfNeeded()
