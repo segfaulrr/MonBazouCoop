@@ -40,6 +40,7 @@ namespace MonBazouCoop
         private int _vehicleSyncCursor;
         private Vector3 _prevLocalPos;
         private float _prevPosTime;
+        private float _walkHoldUntil;
         private bool _hasPrevPos;
 
         public Gameplay GameplayRef => _gameplay;
@@ -209,12 +210,15 @@ namespace MonBazouCoop
                 {
                     Vector3 delta = pos - _prevLocalPos;
                     delta.y = 0f;
-                    if (delta.magnitude > 0.025f)
+                    if (delta.magnitude > 0.008f)
                         speed = delta.magnitude / (now - _prevPosTime);
                 }
                 _prevLocalPos = pos;
                 _prevPosTime = now;
                 _hasPrevPos = true;
+
+                if (speed > 0.22f)
+                    _walkHoldUntil = now + 0.18f;
 
                 var pState = _gameplay.Get_PlayerState;
                 if (localSleeping || pState == PlayerState.InCreeper)
@@ -229,7 +233,7 @@ namespace MonBazouCoop
                 {
                     pose = (byte)PlayerPoseMode.Sitting;
                 }
-                else if (speed > 0.55f)
+                else if (speed > 0.22f || now < _walkHoldUntil)
                 {
                     pose = (byte)PlayerPoseMode.Walking;
                     running = speed > 4.2f;

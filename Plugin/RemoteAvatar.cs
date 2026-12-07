@@ -301,6 +301,7 @@ namespace MonBazouCoop
         private float _yaw;
         private float _ikBlend;
         private float _walkPhase;
+        private float _walkWeight;
 
         private Transform _hips, _spine, _head;
         private Transform _lUpperArm, _lLowerArm, _lHand;
@@ -493,9 +494,15 @@ namespace MonBazouCoop
         private void Update()
         {
             if (_pose == PlayerPoseMode.Walking)
-                _walkPhase += Time.deltaTime * 7.5f;
+            {
+                _walkPhase += Time.deltaTime * 8.0f;
+                _walkWeight = Mathf.MoveTowards(_walkWeight, 1f, Time.deltaTime * 8f);
+            }
             else
-                _walkPhase = 0f;
+            {
+                _walkWeight = Mathf.MoveTowards(_walkWeight, 0f, Time.deltaTime * 8f);
+                if (_walkWeight <= 0.01f) _walkPhase = 0f;
+            }
 
             float target = (_holdMode > 0 && _pose != PlayerPoseMode.Lying && _pose != PlayerPoseMode.Driving) ? 1f : 0f;
             _ikBlend = Mathf.Lerp(_ikBlend, target, Time.deltaTime * 12f);
@@ -525,9 +532,8 @@ namespace MonBazouCoop
             Vector3 right = _root.right;
             Vector3 up = _root.up;
 
-            bool walking = _pose == PlayerPoseMode.Walking;
-            float s = walking ? Mathf.Sin(_walkPhase) : 0f;
-            float bob = walking ? Mathf.Abs(s) * 0.035f : Mathf.Sin(Time.time * 2.0f) * 0.006f;
+            float s = _walkWeight > 0.01f ? Mathf.Sin(_walkPhase) * _walkWeight : 0f;
+            float bob = _walkWeight > 0.01f ? Mathf.Abs(s) * 0.035f : Mathf.Sin(Time.time * 2.0f) * 0.006f;
 
             if (_hasBindPose && _hips != null)
             {
@@ -552,7 +558,7 @@ namespace MonBazouCoop
             }
 
             // Ноги
-            if (walking)
+            if (_walkWeight > 0.01f)
             {
                 Vector3 lThighDir = (-up + fwd * (s * 0.52f)).normalized;
                 Vector3 rThighDir = (-up + fwd * (-s * 0.52f)).normalized;
