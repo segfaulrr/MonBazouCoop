@@ -8,6 +8,7 @@ namespace MonBazouCoop
         public GameObject Root { get; private set; }
         private Transform _headPivot;
         private Transform _bodyPivot;
+        private Transform _clonedVisual;
         private TextMesh _nameTag;
         private AvatarPoseAndIK _poseController;
         private GameObject _heldProp;
@@ -72,13 +73,18 @@ namespace MonBazouCoop
                     clone.name = "ClonedActorVisual";
                     clone.transform.localPosition = Vector3.zero;
                     clone.transform.localRotation = Quaternion.identity;
+                    _clonedVisual = clone.transform;
 
-                    // Удаляем всю логику AI/коллайдеры/аудио, оставляем только визуал и Animator
+                    // Удаляем всю логику AI/NavMesh/коллайдеры/аудио, оставляем только визуал и Animator
                     foreach (var c in clone.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.Destroy(c);
                     foreach (var rb in clone.GetComponentsInChildren<Rigidbody>(true)) UnityEngine.Object.Destroy(rb);
                     foreach (var au in clone.GetComponentsInChildren<AudioSource>(true)) UnityEngine.Object.Destroy(au);
-                    foreach (var mb in clone.GetComponentsInChildren<MonoBehaviour>(true))
-                        UnityEngine.Object.Destroy(mb);
+                    foreach (var beh in clone.GetComponentsInChildren<Behaviour>(true))
+                    {
+                        if (beh is Animator) continue;
+                        if (beh is MonoBehaviour || beh.GetType().Name.IndexOf("NavMesh", StringComparison.OrdinalIgnoreCase) >= 0)
+                            UnityEngine.Object.Destroy(beh);
+                    }
 
                     var anim = clone.GetComponentInChildren<Animator>(true);
                     if (anim != null)
@@ -233,6 +239,11 @@ namespace MonBazouCoop
 
             if (_bodyPivot != null)
             {
+                if (_clonedVisual != null)
+                {
+                    _clonedVisual.localPosition = Vector3.zero;
+                    _clonedVisual.localRotation = Quaternion.identity;
+                }
                 bool isLying = _targetPose == PlayerPoseMode.Lying;
                 Quaternion targetBodyRot = isLying ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.identity;
                 Vector3 targetBodyPos = isLying ? new Vector3(0f, 0.22f, 0.65f) : Vector3.zero;
@@ -270,6 +281,7 @@ namespace MonBazouCoop
             }
             _headPivot = null;
             _bodyPivot = null;
+            _clonedVisual = null;
             _nameTag = null;
             _poseController = null;
             _heldProp = null;
@@ -299,7 +311,10 @@ namespace MonBazouCoop
         private Quaternion _hipsBindLocalRot;
         private Quaternion _spineBindLocalRot;
         private Quaternion _headBindLocalRot;
+        private Quaternion _lUpperArmBind, _lLowerArmBind, _rUpperArmBind, _rLowerArmBind;
+        private Quaternion _lUpperLegBind, _lLowerLegBind, _rUpperLegBind, _rLowerLegBind;
         private bool _hasBindPose;
+        private bool _canProceduralRig;
 
         private static readonly int HashIdle = Animator.StringToHash("Idle");
         private static readonly int HashWalk = Animator.StringToHash("Walking");
@@ -406,8 +421,19 @@ namespace MonBazouCoop
                 }
                 if (_spine != null) _spineBindLocalRot = _spine.localRotation;
                 if (_head != null) _headBindLocalRot = _head.localRotation;
+                if (_lUpperArm != null) _lUpperArmBind = _lUpperArm.localRotation;
+                if (_lLowerArm != null) _lLowerArmBind = _lLowerArm.localRotation;
+                if (_rUpperArm != null) _rUpperArmBind = _rUpperArm.localRotation;
+                if (_rLowerArm != null) _rLowerArmBind = _rLowerArm.localRotation;
+                if (_lUpperLeg != null) _lUpperLegBind = _lUpperLeg.localRotation;
+                if (_lLowerLeg != null) _lLowerLegBind = _lLowerLeg.localRotation;
+                if (_rUpperLeg != null) _rUpperLegBind = _rUpperLeg.localRotation;
+                if (_rLowerLeg != null) _rLowerLegBind = _rLowerLeg.localRotation;
+
+                _canProceduralRig = _lUpperLeg != null && _lLowerLeg != null && _rUpperLeg != null && _rLowerLeg != null
+                                    && _lUpperArm != null && _lLowerArm != null && _rUpperArm != null && _rLowerArm != null;
                 _hasBindPose = true;
-                _anim.enabled = false;
+                _anim.enabled = !_canProceduralRig;
             }
             catch { }
         }
@@ -426,13 +452,13 @@ namespace MonBazouCoop
 
             try
             {
-                if (nowAnimatorDriven)
+                if (nowAnimatorDriven || !_canProceduralRig)
                 {
                     _anim.enabled = true;
-                    _anim.SetBool("isWalking", false);
+                    _anim.SetBool("isWalking", _pose == PlayerPoseMode.Walking);
                     _anim.SetBool("isDriving", _pose == PlayerPoseMode.Driving);
                     _anim.SetBool("isSitting", _pose == PlayerPoseMode.Sitting);
-                    int targetHash = _pose == PlayerPoseMode.Driving ? HashDrive : HashSit;
+                    int targetHash = _pose == PlayerPoseMode.Walking ? HashWalk : (_pose == PlayerPoseMode.Driving ? HashDrive : (_pose == PlayerPoseMode.Sitting ? HashSit : HashIdle));
                     if (_anim.HasState(0, targetHash))
                         _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
                 }
@@ -464,7 +490,7 @@ namespace MonBazouCoop
         private void LateUpdate()
         {
             if (_anim == null || _root == null) return;
-            if (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving) return;
+            if (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving || !_canProceduralRig) return;
 
             _anim.enabled = false;
             ApplyProceduralStandingOrWalking();
@@ -498,6 +524,17 @@ namespace MonBazouCoop
             {
                 float breath = Mathf.Sin(Time.time * 2.0f) * 1.4f;
                 _spine.localRotation = _spineBindLocalRot * Quaternion.Euler(breath, 0f, 0f);
+            }
+            if (_hasBindPose)
+            {
+                if (_lUpperLeg != null) _lUpperLeg.localRotation = _lUpperLegBind;
+                if (_lLowerLeg != null) _lLowerLeg.localRotation = _lLowerLegBind;
+                if (_rUpperLeg != null) _rUpperLeg.localRotation = _rUpperLegBind;
+                if (_rLowerLeg != null) _rLowerLeg.localRotation = _rLowerLegBind;
+                if (_lUpperArm != null) _lUpperArm.localRotation = _lUpperArmBind;
+                if (_lLowerArm != null) _lLowerArm.localRotation = _lLowerArmBind;
+                if (_rUpperArm != null) _rUpperArm.localRotation = _rUpperArmBind;
+                if (_rLowerArm != null) _rLowerArm.localRotation = _rLowerArmBind;
             }
 
             // Ноги

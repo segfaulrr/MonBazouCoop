@@ -170,7 +170,7 @@ namespace MonBazouCoop
             try
             {
                 if (_gameplay == null) return;
-                if (_gameplay.PlayerWalking != null)
+                if (_gameplay.PlayerWalking != null && _gameplay.PlayerWalking.gameObject.activeInHierarchy)
                 {
                     pos = _gameplay.PlayerWalking.transform.position;
                     yaw = _gameplay.PlayerWalking.transform.eulerAngles.y;
