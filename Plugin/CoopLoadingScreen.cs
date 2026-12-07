@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using UnityEngine;
@@ -18,12 +19,13 @@ namespace MonBazouCoop
         private Stage _stage = Stage.Inactive;
         private float _blackAlpha;
         private float _gameplayReadyTimer;
+        private float _slideTimer;
         private string _statusText = "Подключение к миру и синхронизация...";
 
         private Texture2D _blackTex;
         private Texture2D _barBgTex;
         private Texture2D _barFillTex;
-        private Texture2D _bgImage;
+        private readonly List<Texture2D> _bgImages = new List<Texture2D>();
         private bool _bgTried;
         private GUIStyle _titleStyle;
         private GUIStyle _subStyle;
@@ -43,6 +45,8 @@ namespace MonBazouCoop
         public void Update(bool inGameplay, float dt)
         {
             if (_stage == Stage.Inactive) return;
+
+            _slideTimer += dt;
 
             switch (_stage)
             {
@@ -112,17 +116,21 @@ namespace MonBazouCoop
             if (!_bgTried)
             {
                 _bgTried = true;
-                try
+                string assetsDir = Path.Combine(Paths.PluginPath, "MonBazouCoop_Assets");
+                foreach (string fname in new[] { "loading_bg.jpg", "loading_bg_2.jpg", "loading_bg_3.jpg" })
                 {
-                    string p = Path.Combine(Paths.PluginPath, "MonBazouCoop_Assets", "loading_bg.jpg");
-                    if (File.Exists(p))
+                    try
                     {
-                        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (ImageConversion.LoadImage(tex, File.ReadAllBytes(p)))
-                            _bgImage = tex;
+                        string p = Path.Combine(assetsDir, fname);
+                        if (File.Exists(p))
+                        {
+                            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                            if (ImageConversion.LoadImage(tex, File.ReadAllBytes(p)))
+                                _bgImages.Add(tex);
+                        }
                     }
+                    catch { }
                 }
-                catch { }
             }
             if (_titleStyle == null)
             {
@@ -156,14 +164,28 @@ namespace MonBazouCoop
 
             if (_stage == Stage.ShowingLoading || _stage == Stage.FadeToGameBlack)
             {
-                // Фон экрана загрузки
                 GUI.color = new Color(0.06f, 0.08f, 0.11f, 1f);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _blackTex);
 
-                if (_bgImage != null)
+                if (_bgImages.Count > 0)
                 {
-                    GUI.color = new Color(1f, 1f, 1f, 0.42f);
-                    GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _bgImage, ScaleMode.ScaleAndCrop);
+                    const float slideDuration = 3.5f;
+                    const float fadeDuration = 0.8f;
+                    float total = _slideTimer / slideDuration;
+                    int idxA = ((int)Mathf.Floor(total)) % _bgImages.Count;
+                    int idxB = (idxA + 1) % _bgImages.Count;
+                    float localT = (_slideTimer % slideDuration);
+                    float blend = _bgImages.Count > 1 && localT > (slideDuration - fadeDuration)
+                        ? Mathf.Clamp01((localT - (slideDuration - fadeDuration)) / fadeDuration)
+                        : 0f;
+
+                    GUI.color = new Color(1f, 1f, 1f, 0.45f * (1f - blend));
+                    GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _bgImages[idxA], ScaleMode.ScaleAndCrop);
+                    if (blend > 0.001f)
+                    {
+                        GUI.color = new Color(1f, 1f, 1f, 0.45f * blend);
+                        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _bgImages[idxB], ScaleMode.ScaleAndCrop);
+                    }
                 }
 
                 GUI.color = Color.white;
@@ -174,7 +196,6 @@ namespace MonBazouCoop
                 string animDots = new string('.', dots);
                 GUI.Label(new Rect(0, cy + 20, Screen.width, 28), _statusText + animDots, _subStyle);
 
-                // Полоса загрузки (плавно бегущий индикатор)
                 float barW = Mathf.Min(420f, Screen.width * 0.6f);
                 float barH = 6f;
                 float bx = (Screen.width - barW) * 0.5f;

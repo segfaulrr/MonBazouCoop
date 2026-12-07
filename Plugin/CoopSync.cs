@@ -178,7 +178,11 @@ namespace MonBazouCoop
                 {
                     pose = (byte)PlayerPoseMode.Lying;
                 }
-                else if (vehicleIdx >= 0 || crouch)
+                else if (vehicleIdx >= 0)
+                {
+                    pose = (byte)PlayerPoseMode.Driving;
+                }
+                else if (crouch)
                 {
                     pose = (byte)PlayerPoseMode.Sitting;
                 }

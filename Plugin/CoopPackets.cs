@@ -22,7 +22,8 @@ namespace MonBazouCoop
         Idle = 0,
         Walking = 1,
         Sitting = 2,
-        Lying = 3
+        Lying = 3,
+        Driving = 4
     }
 
     public struct RemotePlayerState

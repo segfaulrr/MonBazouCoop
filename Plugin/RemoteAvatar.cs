@@ -60,7 +60,7 @@ namespace MonBazouCoop
                     if (act.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) continue;
                     best = act;
                     var a = act.GetComponentInChildren<Animator>(true);
-                    if (a != null && a.enabled && !a.GetBool("isSitting") && !a.GetBool("isDriving"))
+                    if (a != null && a.enabled && !a.GetBool("isSitting") && !a.GetBool("isDriving") && !a.GetBool("isWalking"))
                         break;
                 }
 
@@ -317,13 +317,14 @@ namespace MonBazouCoop
             {
                 _anim.enabled = true;
                 bool isWalk = _pose == PlayerPoseMode.Walking;
+                bool isDrive = _pose == PlayerPoseMode.Driving;
                 bool isSit = _pose == PlayerPoseMode.Sitting;
 
                 _anim.SetBool("isWalking", isWalk);
-                _anim.SetBool("isDriving", false);
+                _anim.SetBool("isDriving", isDrive);
                 _anim.SetBool("isSitting", isSit);
 
-                int targetHash = isWalk ? HashWalk : (isSit ? HashSit : HashIdle);
+                int targetHash = isWalk ? HashWalk : (isDrive ? HashDrive : (isSit ? HashSit : HashIdle));
                 if (_anim.HasState(0, targetHash))
                     _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
             }
@@ -332,7 +333,14 @@ namespace MonBazouCoop
 
         private void Update()
         {
-            float target = (_holdMode > 0 && _pose != PlayerPoseMode.Lying) ? 1f : 0f;
+            if (_anim != null)
+            {
+                _anim.enabled = true;
+                _anim.SetBool("isWalking", _pose == PlayerPoseMode.Walking);
+                _anim.SetBool("isDriving", _pose == PlayerPoseMode.Driving);
+                _anim.SetBool("isSitting", _pose == PlayerPoseMode.Sitting);
+            }
+            float target = (_holdMode > 0 && _pose != PlayerPoseMode.Lying && _pose != PlayerPoseMode.Driving) ? 1f : 0f;
             _ikBlend = Mathf.Lerp(_ikBlend, target, Time.deltaTime * 12f);
         }
 
@@ -351,6 +359,30 @@ namespace MonBazouCoop
                 _anim.SetLookAtWeight(0f);
             }
 
+            Vector3 fwd = _root.forward;
+            Vector3 right = _root.right;
+            Vector3 basePos = _root.position;
+
+            if (_pose == PlayerPoseMode.Driving)
+            {
+                // Обе руки на руле перед водителем
+                Vector3 wheelCenter = basePos + fwd * 0.36f + Vector3.up * 1.02f;
+                Vector3 rPos = wheelCenter + right * 0.17f;
+                Vector3 lPos = wheelCenter - right * 0.17f;
+                Quaternion gripRot = Quaternion.LookRotation(fwd, Vector3.up);
+
+                _anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 0.92f);
+                _anim.SetIKRotationWeight(AvatarIKGoal.RightHand, 0.85f);
+                _anim.SetIKPosition(AvatarIKGoal.RightHand, rPos);
+                _anim.SetIKRotation(AvatarIKGoal.RightHand, gripRot);
+
+                _anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0.92f);
+                _anim.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0.85f);
+                _anim.SetIKPosition(AvatarIKGoal.LeftHand, lPos);
+                _anim.SetIKRotation(AvatarIKGoal.LeftHand, gripRot);
+                return;
+            }
+
             if (_ikBlend <= 0.02f)
             {
                 _anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
@@ -359,10 +391,6 @@ namespace MonBazouCoop
                 _anim.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0f);
                 return;
             }
-
-            Vector3 fwd = _root.forward;
-            Vector3 right = _root.right;
-            Vector3 basePos = _root.position;
 
             if (_holdMode == 1)
             {
