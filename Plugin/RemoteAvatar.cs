@@ -18,6 +18,8 @@ namespace MonBazouCoop
         private float _targetPitch;
         private bool _targetCrouch;
         private PlayerPoseMode _targetPose = PlayerPoseMode.Idle;
+        private PlayerPoseMode _prevPose = PlayerPoseMode.Idle;
+        private float _lockedSitYaw;
         private byte _targetHoldMode;
         private string _lastDisplay = "";
 
@@ -155,11 +157,17 @@ namespace MonBazouCoop
             _targetYaw = st.Yaw;
             _targetPitch = st.Pitch;
             _targetCrouch = st.IsCrouch;
-            _targetPose = (PlayerPoseMode)st.Pose;
+            var newPose = (PlayerPoseMode)st.Pose;
+            bool wasSeated = _prevPose == PlayerPoseMode.Sitting || _prevPose == PlayerPoseMode.Driving;
+            bool nowSeated = newPose == PlayerPoseMode.Sitting || newPose == PlayerPoseMode.Driving;
+            if (nowSeated && !wasSeated)
+                _lockedSitYaw = st.Yaw;
+            _prevPose = newPose;
+            _targetPose = newPose;
             _targetHoldMode = st.HoldingMode;
 
             if (_poseController != null)
-                _poseController.SetState(_targetPose, _targetHoldMode, _targetPitch);
+                _poseController.SetState(_targetPose, _targetHoldMode, _targetPitch, _targetYaw);
 
             UpdateHeldPropVisual();
 
@@ -218,7 +226,9 @@ namespace MonBazouCoop
         {
             if (Root == null) return;
             Root.transform.position = Vector3.Lerp(Root.transform.position, _targetPos, dt * 16f);
-            Quaternion targetRot = Quaternion.Euler(0f, _targetYaw, 0f);
+            bool isSeated = _targetPose == PlayerPoseMode.Sitting || _targetPose == PlayerPoseMode.Driving;
+            float bodyYaw = isSeated ? _lockedSitYaw : _targetYaw;
+            Quaternion targetRot = Quaternion.Euler(0f, bodyYaw, 0f);
             Root.transform.rotation = Quaternion.Slerp(Root.transform.rotation, targetRot, dt * 16f);
 
             if (_bodyPivot != null)
@@ -245,7 +255,10 @@ namespace MonBazouCoop
             }
 
             if (_headPivot != null)
-                _headPivot.localRotation = Quaternion.Euler(_targetPitch, 0f, 0f);
+            {
+                float relYaw = isSeated ? Mathf.Clamp(Mathf.DeltaAngle(_lockedSitYaw, _targetYaw), -75f, 75f) : 0f;
+                _headPivot.localRotation = Quaternion.Euler(_targetPitch, relYaw, 0f);
+            }
         }
 
         public void Destroy()
@@ -269,10 +282,12 @@ namespace MonBazouCoop
         private Animator _anim;
         private Transform _root;
         private Transform _bodyPivot;
+        private AnimationClip _idleClip;
         private PlayerPoseMode _pose = PlayerPoseMode.Idle;
         private PlayerPoseMode _appliedPose = (PlayerPoseMode)255;
         private byte _holdMode;
         private float _pitch;
+        private float _yaw;
         private float _ikBlend;
 
         private static readonly int HashIdle = Animator.StringToHash("Idle");
@@ -285,7 +300,30 @@ namespace MonBazouCoop
             _anim = anim;
             _root = root;
             _bodyPivot = bodyPivot;
+            FindIdleClip();
             ResetToIdle();
+        }
+
+        private void FindIdleClip()
+        {
+            if (_anim == null || _anim.runtimeAnimatorController == null) return;
+            try
+            {
+                foreach (var clip in _anim.runtimeAnimatorController.animationClips)
+                {
+                    if (clip == null) continue;
+                    string n = clip.name;
+                    if (n.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        n.IndexOf("sit", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        n.IndexOf("driv", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        n.IndexOf("walk", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        _idleClip = clip;
+                        break;
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ResetToIdle()
@@ -304,11 +342,12 @@ namespace MonBazouCoop
             catch { }
         }
 
-        public void SetState(PlayerPoseMode pose, byte holdMode, float pitch)
+        public void SetState(PlayerPoseMode pose, byte holdMode, float pitch, float yaw)
         {
             _pose = pose;
             _holdMode = holdMode;
             _pitch = pitch;
+            _yaw = yaw;
 
             if (_anim == null || _pose == _appliedPose) return;
             _appliedPose = _pose;
@@ -344,14 +383,32 @@ namespace MonBazouCoop
             _ikBlend = Mathf.Lerp(_ikBlend, target, Time.deltaTime * 12f);
         }
 
+        private void LateUpdate()
+        {
+            if (_anim == null || _pose != PlayerPoseMode.Idle || _idleClip == null) return;
+            try
+            {
+                var clips = _anim.GetCurrentAnimatorClipInfo(0);
+                if (clips == null || clips.Length == 0 || clips[0].clip != _idleClip)
+                {
+                    float len = Mathf.Max(0.1f, _idleClip.length);
+                    _idleClip.SampleAnimation(_anim.gameObject, Time.time % len);
+                }
+            }
+            catch { }
+        }
+
         private void OnAnimatorIK(int layerIndex)
         {
             if (_anim == null || !_anim.isHuman || _root == null) return;
 
             if (_pose != PlayerPoseMode.Lying)
             {
-                Vector3 lookDir = Quaternion.Euler(_pitch, _root.eulerAngles.y, 0f) * Vector3.forward;
-                _anim.SetLookAtWeight(0.55f, 0.15f, 0.75f);
+                float bodyYaw = _root.eulerAngles.y;
+                float clampedDelta = Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, _yaw), -75f, 75f);
+                Vector3 lookDir = Quaternion.Euler(_pitch, bodyYaw + clampedDelta, 0f) * Vector3.forward;
+                float bodyWeight = (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving) ? 0.0f : 0.15f;
+                _anim.SetLookAtWeight(0.85f, bodyWeight, 0.90f);
                 _anim.SetLookAtPosition(_root.position + Vector3.up * 1.55f + lookDir * 4f);
             }
             else
