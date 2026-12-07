@@ -355,8 +355,8 @@ namespace MonBazouCoop
         public void SendPlayerState(
             string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
             int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
-            bool hasBag, Vector3 bagPos, float bagYaw)
-            => SendRaw(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding, pose, holdMode, sleeping, hasBag, bagPos, bagYaw), false);
+            bool hasBag, Vector3 bagPos, float bagYaw, byte emoteId)
+            => SendRaw(CoopPackets.BuildPlayerState(name, pos, yaw, pitch, crouch, running, vehIdx, holding, pose, holdMode, sleeping, hasBag, bagPos, bagYaw, emoteId), false);
 
         public void SendVehicleState(string vehKey, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
             => SendRaw(CoopPackets.BuildVehicleState(vehKey, pos, rot, vel, engine, steer), false);

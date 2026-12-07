@@ -21,6 +21,8 @@ namespace MonBazouCoop
 
         private bool _menuOpen;
         private bool _chatInputOpen;
+        private bool _emoteMenuOpen;
+        private byte _localEmote;
         private string _chatDraft = "";
         private readonly List<string> _chatLog = new List<string>();
         private List<SteamFriendEntry> _friends = new List<SteamFriendEntry>();
@@ -128,23 +130,30 @@ namespace MonBazouCoop
             {
                 _menuOpen = !_menuOpen;
                 _chatInputOpen = false;
+                _emoteMenuOpen = false;
                 if (_menuOpen && _cfg.Transport == TransportType.SteamP2P)
                     _friends = SteamP2PTransport.GetOnlineFriends();
                 _sync.SetMenuControl(_menuOpen);
             }
             else if (WasKeyPressed(Key.T, KeyCode.T) && !_menuOpen && !_chatInputOpen)
             {
+                _emoteMenuOpen = !_emoteMenuOpen;
+                _sync.SetMenuControl(_emoteMenuOpen);
+            }
+            else if (WasKeyPressed(Key.Y, KeyCode.Y) && !_menuOpen && !_chatInputOpen && !_emoteMenuOpen)
+            {
                 _chatInputOpen = true;
                 _chatDraft = "";
                 _sync.SetMenuControl(true);
             }
-            else if (WasKeyPressed(Key.Escape, KeyCode.Escape) && (_menuOpen || _chatInputOpen))
+            else if (WasKeyPressed(Key.Escape, KeyCode.Escape) && (_menuOpen || _chatInputOpen || _emoteMenuOpen))
             {
                 _menuOpen = false;
                 _chatInputOpen = false;
+                _emoteMenuOpen = false;
                 _sync.SetMenuControl(false);
             }
-            else if (!_menuOpen && !_chatInputOpen)
+            else if (!_menuOpen && !_chatInputOpen && !_emoteMenuOpen)
             {
                 if (WasKeyPressed(Key.B, KeyCode.B))
                 {
@@ -242,7 +251,8 @@ namespace MonBazouCoop
             {
                 _nextPlayerSend = now + 0.05f;
                 _sync.ReadLocalPlayer(_bags.LocalSleeping, out var pos, out float yaw, out float pitch, out bool crouch, out bool run, out int vehIdx, out string hold, out byte pose, out byte holdMode);
-                _net.SendPlayerState(_cfg.PlayerName, pos, yaw, pitch, crouch, run, vehIdx, hold, pose, holdMode, _bags.LocalSleeping, _bags.HasLocalBag, _bags.LocalBagPos, _bags.LocalBagYaw);
+                if (pose != (byte)PlayerPoseMode.Idle) _localEmote = 0;
+                _net.SendPlayerState(_cfg.PlayerName, pos, yaw, pitch, crouch, run, vehIdx, hold, pose, holdMode, _bags.LocalSleeping, _bags.HasLocalBag, _bags.LocalBagPos, _bags.LocalBagYaw, _localEmote);
 
                 if (vehIdx >= 0 && _sync.TryReadVehicle(vehIdx, out string vKey, out var vpos, out var vrot, out var vvel, out bool eng, out float steer))
                     _net.SendVehicleState(vKey, vpos, vrot, vvel, eng, steer);
@@ -337,6 +347,31 @@ namespace MonBazouCoop
                 }
 
                 DrawChatAndMenu();
+
+                if (_emoteMenuOpen)
+                {
+                    float ew = 270f;
+                    float eh = 285f;
+                    GUILayout.BeginArea(new Rect((Screen.width - ew) * 0.5f, (Screen.height - eh) * 0.5f, ew, eh), GUI.skin.box);
+                    GUILayout.Label("<b>ЭМОЦИИ И ТАНЦЫ [T]</b>");
+                    string[] emotes = { "Остановить (0)", "1. Тверк", "2. Рампэйдж", "3. Руки вверх", "4. Хайп / Флосс", "5. Помахать рукой", "6. Присядка" };
+                    for (byte i = 0; i < emotes.Length; i++)
+                    {
+                        string label = _localEmote == i && i > 0 ? $"[▶] {emotes[i]}" : emotes[i];
+                        if (GUILayout.Button(label, GUILayout.Height(28)))
+                        {
+                            _localEmote = i;
+                            _emoteMenuOpen = false;
+                            _sync.SetMenuControl(false);
+                        }
+                    }
+                    if (GUILayout.Button("Закрыть [T / Esc]", GUILayout.Height(26)))
+                    {
+                        _emoteMenuOpen = false;
+                        _sync.SetMenuControl(false);
+                    }
+                    GUILayout.EndArea();
+                }
             }
 
             _loading?.Draw();

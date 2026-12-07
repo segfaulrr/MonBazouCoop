@@ -28,7 +28,7 @@ namespace MonBazouCoop
         void SendPlayerState(
             string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
             int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
-            bool hasBag, Vector3 bagPos, float bagYaw);
+            bool hasBag, Vector3 bagPos, float bagYaw, byte emoteId);
         void SendVehicleState(string vehKey, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer);
         void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx);
         void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot);

@@ -61,9 +61,10 @@ namespace MonBazouCoop
                 {
                     if (act == null || act.gameObject == null) continue;
                     if (act.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) continue;
-                    best = act;
                     var a = act.GetComponentInChildren<Animator>(true);
-                    if (a != null && a.enabled && !a.GetBool("isSitting") && !a.GetBool("isDriving") && !a.GetBool("isWalking"))
+                    if (a == null) continue;
+                    best = act;
+                    if (a.enabled && !a.GetBool("isSitting") && !a.GetBool("isDriving") && !a.GetBool("isWalking"))
                         break;
                 }
 
@@ -180,7 +181,7 @@ namespace MonBazouCoop
             _targetHoldMode = st.HoldingMode;
 
             if (_poseController != null)
-                _poseController.SetState(_targetPose, _targetHoldMode, _targetPitch, _targetYaw);
+                _poseController.SetState(_targetPose, _targetHoldMode, _targetPitch, _targetYaw, st.EmoteId);
 
             UpdateHeldPropVisual();
 
@@ -312,6 +313,7 @@ namespace MonBazouCoop
         private byte _holdMode;
         private float _pitch;
         private float _yaw;
+        private byte _emoteId;
         private float _ikBlend;
         private float _walkPhase;
         private float _walkWeight;
@@ -325,6 +327,7 @@ namespace MonBazouCoop
         private Quaternion _hipsBindLocalRot;
         private Quaternion _spineBindLocalRot;
         private Quaternion _headBindLocalRot;
+        private Quaternion _headRootOffset = Quaternion.identity;
         private Quaternion _lUpperArmBind, _lLowerArmBind, _rUpperArmBind, _rLowerArmBind;
         private Quaternion _lUpperLegBind, _lLowerLegBind, _rUpperLegBind, _rLowerLegBind;
         private bool _hasBindPose;
@@ -448,7 +451,11 @@ namespace MonBazouCoop
                     _hipsBindLocalRot = _hips.localRotation;
                 }
                 if (_spine != null) _spineBindLocalRot = _spine.localRotation;
-                if (_head != null) _headBindLocalRot = _head.localRotation;
+                if (_head != null)
+                {
+                    _headBindLocalRot = _head.localRotation;
+                    if (_root != null) _headRootOffset = Quaternion.Inverse(_root.rotation) * _head.rotation;
+                }
                 if (_lUpperArm != null) _lUpperArmBind = _lUpperArm.localRotation;
                 if (_lLowerArm != null) _lLowerArmBind = _lLowerArm.localRotation;
                 if (_rUpperArm != null) _rUpperArmBind = _rUpperArm.localRotation;
@@ -466,12 +473,13 @@ namespace MonBazouCoop
             catch { }
         }
 
-        public void SetState(PlayerPoseMode pose, byte holdMode, float pitch, float yaw)
+        public void SetState(PlayerPoseMode pose, byte holdMode, float pitch, float yaw, byte emoteId)
         {
             _pose = pose;
             _holdMode = holdMode;
             _pitch = pitch;
             _yaw = yaw;
+            _emoteId = emoteId;
 
             if (_anim == null || _pose == _appliedPose) return;
             _appliedPose = _pose;
@@ -543,85 +551,180 @@ namespace MonBazouCoop
 
             bool isSeated = _pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving;
 
-            // Ноги
-            if (isSeated)
+            if (_emoteId > 0 && _pose == PlayerPoseMode.Idle)
             {
-                Vector3 thighSit = (fwd * 0.96f - up * 0.14f).normalized;
-                Vector3 shinSit = (-up * 0.98f - fwd * 0.12f).normalized;
-                AimLimb(_lUpperLeg, _lLowerLeg, thighSit);
-                AimLimb(_lLowerLeg, _lFoot, shinSit);
-                AimLimb(_rUpperLeg, _rLowerLeg, thighSit);
-                AimLimb(_rLowerLeg, _rFoot, shinSit);
-            }
-            else if (_walkWeight > 0.01f)
-            {
-                Vector3 lThighDir = (-up + fwd * (s * 0.45f)).normalized;
-                Vector3 rThighDir = (-up + fwd * (-s * 0.45f)).normalized;
-                AimLimb(_lUpperLeg, _lLowerLeg, lThighDir);
-                AimLimb(_rUpperLeg, _rLowerLeg, rThighDir);
-
-                float lKnee = Mathf.Max(0f, -s) * 0.55f;
-                float rKnee = Mathf.Max(0f, s) * 0.55f;
-                AimLimb(_lLowerLeg, _lFoot, (-up - fwd * lKnee).normalized);
-                AimLimb(_rLowerLeg, _rFoot, (-up - fwd * rKnee).normalized);
+                ApplyEmote(_emoteId, fwd, right, up);
             }
             else
             {
-                AimLimb(_lUpperLeg, _lLowerLeg, -up);
-                AimLimb(_lLowerLeg, _lFoot, -up);
-                AimLimb(_rUpperLeg, _rLowerLeg, -up);
-                AimLimb(_rLowerLeg, _rFoot, -up);
+                // Ноги
+                if (isSeated)
+                {
+                    Vector3 thighSit = (fwd * 0.96f - up * 0.14f).normalized;
+                    Vector3 shinSit = (-up * 0.98f - fwd * 0.12f).normalized;
+                    AimLimb(_lUpperLeg, _lLowerLeg, thighSit);
+                    AimLimb(_lLowerLeg, _lFoot, shinSit);
+                    AimLimb(_rUpperLeg, _rLowerLeg, thighSit);
+                    AimLimb(_rLowerLeg, _rFoot, shinSit);
+                }
+                else if (_walkWeight > 0.01f)
+                {
+                    Vector3 lThighDir = (-up + fwd * (s * 0.45f)).normalized;
+                    Vector3 rThighDir = (-up + fwd * (-s * 0.45f)).normalized;
+                    AimLimb(_lUpperLeg, _lLowerLeg, lThighDir);
+                    AimLimb(_rUpperLeg, _rLowerLeg, rThighDir);
+
+                    float lKnee = Mathf.Max(0f, -s) * 0.55f;
+                    float rKnee = Mathf.Max(0f, s) * 0.55f;
+                    AimLimb(_lLowerLeg, _lFoot, (-up - fwd * lKnee).normalized);
+                    AimLimb(_rLowerLeg, _rFoot, (-up - fwd * rKnee).normalized);
+                }
+                else
+                {
+                    AimLimb(_lUpperLeg, _lLowerLeg, -up);
+                    AimLimb(_lLowerLeg, _lFoot, -up);
+                    AimLimb(_rUpperLeg, _rLowerLeg, -up);
+                    AimLimb(_rLowerLeg, _rFoot, -up);
+                }
+
+                // Руки (руль / сидение / 1 рука / 2 руки / ходьба)
+                if (_pose == PlayerPoseMode.Driving)
+                {
+                    AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.65f + right * 0.18f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.35f - right * 0.12f).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.55f - up * 0.65f - right * 0.18f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.35f + right * 0.12f).normalized);
+                }
+                else if (_pose == PlayerPoseMode.Sitting)
+                {
+                    AimLimb(_rUpperArm, _rLowerArm, (-up * 0.85f + fwd * 0.35f + right * 0.15f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (fwd * 0.82f - up * 0.45f - right * 0.15f).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (-up * 0.85f + fwd * 0.35f - right * 0.15f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (fwd * 0.82f - up * 0.45f + right * 0.15f).normalized);
+                }
+                else if (_holdMode == 1 && _pose != PlayerPoseMode.Lying)
+                {
+                    // Правая рука держит предмет, левая свободна
+                    AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.75f + right * 0.1f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (fwd * 0.92f + up * 0.25f).normalized);
+
+                    Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.35f)).normalized;
+                    AimLimb(_lUpperArm, _lLowerArm, lArmDir);
+                    AimLimb(_lLowerArm, _lHand, (-up * 0.90f + fwd * 0.25f).normalized);
+                }
+                else if (_holdMode == 2 && _pose != PlayerPoseMode.Lying)
+                {
+                    // Обе руки держат большой предмет перед грудью
+                    AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.65f - up * 0.55f + right * 0.08f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.2f - right * 0.35f).normalized);
+
+                    AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.65f - up * 0.55f - right * 0.08f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.2f + right * 0.35f).normalized);
+                }
+                else
+                {
+                    Vector3 rArmDir = (-up * 0.95f + right * 0.14f + fwd * (s * 0.38f)).normalized;
+                    Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.38f)).normalized;
+                    AimLimb(_rUpperArm, _rLowerArm, rArmDir);
+                    AimLimb(_rLowerArm, _rHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, s) * 0.28f)).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, lArmDir);
+                    AimLimb(_lLowerArm, _lHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, -s) * 0.28f)).normalized);
+                }
             }
 
-            // Руки (руль / сидение / 1 рука / 2 руки / ходьба)
-            if (_pose == PlayerPoseMode.Driving)
-            {
-                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.65f + right * 0.18f).normalized);
-                AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.35f - right * 0.12f).normalized);
-                AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.55f - up * 0.65f - right * 0.18f).normalized);
-                AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.35f + right * 0.12f).normalized);
-            }
-            else if (_pose == PlayerPoseMode.Sitting)
-            {
-                AimLimb(_rUpperArm, _rLowerArm, (-up * 0.85f + fwd * 0.35f + right * 0.15f).normalized);
-                AimLimb(_rLowerArm, _rHand, (fwd * 0.82f - up * 0.45f - right * 0.15f).normalized);
-                AimLimb(_lUpperArm, _lLowerArm, (-up * 0.85f + fwd * 0.35f - right * 0.15f).normalized);
-                AimLimb(_lLowerArm, _lHand, (fwd * 0.82f - up * 0.45f + right * 0.15f).normalized);
-            }
-            else if (_holdMode == 1 && _pose != PlayerPoseMode.Lying)
-            {
-                // Правая рука держит предмет, левая свободна
-                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.75f + right * 0.1f).normalized);
-                AimLimb(_rLowerArm, _rHand, (fwd * 0.92f + up * 0.25f).normalized);
-
-                Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.35f)).normalized;
-                AimLimb(_lUpperArm, _lLowerArm, lArmDir);
-                AimLimb(_lLowerArm, _lHand, (-up * 0.90f + fwd * 0.25f).normalized);
-            }
-            else if (_holdMode == 2 && _pose != PlayerPoseMode.Lying)
-            {
-                // Обе руки держат большой предмет перед грудью
-                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.65f - up * 0.55f + right * 0.08f).normalized);
-                AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.2f - right * 0.35f).normalized);
-
-                AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.65f - up * 0.55f - right * 0.08f).normalized);
-                AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.2f + right * 0.35f).normalized);
-            }
-            else
-            {
-                Vector3 rArmDir = (-up * 0.95f + right * 0.14f + fwd * (s * 0.38f)).normalized;
-                Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.38f)).normalized;
-                AimLimb(_rUpperArm, _rLowerArm, rArmDir);
-                AimLimb(_rLowerArm, _rHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, s) * 0.28f)).normalized);
-                AimLimb(_lUpperArm, _lLowerArm, lArmDir);
-                AimLimb(_lLowerArm, _lHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, -s) * 0.28f)).normalized);
-            }
-
-            // Голова смотрит по pitch
+            // Голова крутится во все стороны (pitch + yaw)
             if (_hasBindPose && _head != null && _pose != PlayerPoseMode.Lying)
             {
-                float clampedPitch = Mathf.Clamp(_pitch, -45f, 45f);
-                _head.localRotation = _headBindLocalRot * Quaternion.Euler(clampedPitch * 0.7f, 0f, 0f);
+                float relYaw = Mathf.Clamp(Mathf.DeltaAngle(_root.eulerAngles.y, _yaw), -80f, 80f);
+                float clampedPitch = Mathf.Clamp(_pitch, -50f, 50f);
+                _head.rotation = _root.rotation * Quaternion.Euler(clampedPitch, relYaw, 0f) * _headRootOffset;
+            }
+        }
+
+        private void ApplyEmote(byte emoteId, Vector3 fwd, Vector3 right, Vector3 up)
+        {
+            float t = Time.time;
+            switch (emoteId)
+            {
+                case 1: // Тверк
+                {
+                    float pump = Mathf.Sin(t * 15f);
+                    if (_hips != null) _hips.rotation = _root.rotation * Quaternion.Euler(25f + pump * 16f, 0f, 0f) * Quaternion.Inverse(_root.rotation) * _hips.rotation;
+                    AimLimb(_lUpperLeg, _lLowerLeg, (-up * 0.72f + fwd * 0.50f - right * 0.18f).normalized);
+                    AimLimb(_lLowerLeg, _lFoot, (-up * 0.90f - fwd * 0.35f).normalized);
+                    AimLimb(_rUpperLeg, _rLowerLeg, (-up * 0.72f + fwd * 0.50f + right * 0.18f).normalized);
+                    AimLimb(_rLowerLeg, _rFoot, (-up * 0.90f - fwd * 0.35f).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (-up * 0.75f + fwd * 0.45f - right * 0.25f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (-up * 0.85f + fwd * 0.25f + right * 0.15f).normalized);
+                    AimLimb(_rUpperArm, _rLowerArm, (-up * 0.75f + fwd * 0.45f + right * 0.25f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (-up * 0.85f + fwd * 0.25f - right * 0.15f).normalized);
+                    break;
+                }
+                case 2: // Рампэйдж / Флекс
+                {
+                    float beat = Mathf.Sin(t * 11f);
+                    AimLimb(_lUpperLeg, _lLowerLeg, (-up * 0.85f + fwd * (0.25f + beat * 0.15f) - right * 0.20f).normalized);
+                    AimLimb(_lLowerLeg, _lFoot, (-up * 0.95f - fwd * 0.20f).normalized);
+                    AimLimb(_rUpperLeg, _rLowerLeg, (-up * 0.85f + fwd * (0.25f - beat * 0.15f) + right * 0.20f).normalized);
+                    AimLimb(_rLowerLeg, _rFoot, (-up * 0.95f - fwd * 0.20f).normalized);
+                    AimLimb(_rUpperArm, _rLowerArm, (up * (0.35f + beat * 0.45f) + fwd * 0.45f + right * 0.35f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (up * (0.75f + beat * 0.25f) + fwd * 0.40f).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (up * (0.35f - beat * 0.45f) + fwd * 0.45f - right * 0.35f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (up * (0.75f - beat * 0.25f) + fwd * 0.40f).normalized);
+                    break;
+                }
+                case 3: // Танец "Руки вверх"
+                {
+                    float sway = Mathf.Sin(t * 7.5f);
+                    AimLimb(_lUpperLeg, _lLowerLeg, (-up * 0.92f + fwd * 0.18f - right * (0.12f + sway * 0.08f)).normalized);
+                    AimLimb(_rUpperLeg, _rLowerLeg, (-up * 0.92f + fwd * 0.18f + right * (0.12f - sway * 0.08f)).normalized);
+                    AimLimb(_lLowerLeg, _lFoot, -up);
+                    AimLimb(_rLowerLeg, _rFoot, -up);
+                    AimLimb(_rUpperArm, _rLowerArm, (up * 0.85f + right * (0.35f + sway * 0.25f)).normalized);
+                    AimLimb(_rLowerArm, _rHand, (up * 0.90f + right * (sway * 0.45f)).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (up * 0.85f - right * (0.35f - sway * 0.25f)).normalized);
+                    AimLimb(_lLowerArm, _lHand, (up * 0.90f + right * (sway * 0.45f)).normalized);
+                    break;
+                }
+                case 4: // Хайп / Флосс
+                {
+                    float f = Mathf.Sin(t * 9.5f);
+                    AimLimb(_lUpperLeg, _lLowerLeg, (-up + right * (f * 0.18f)).normalized);
+                    AimLimb(_rUpperLeg, _rLowerLeg, (-up + right * (f * 0.18f)).normalized);
+                    AimLimb(_lLowerLeg, _lFoot, -up);
+                    AimLimb(_rLowerLeg, _rFoot, -up);
+                    AimLimb(_rUpperArm, _rLowerArm, (-up * 0.55f + right * (0.45f + f * 0.45f) + fwd * (f * 0.35f)).normalized);
+                    AimLimb(_rLowerArm, _rHand, (-up * 0.45f + right * (f * 0.75f)).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (-up * 0.55f - right * (0.45f - f * 0.45f) - fwd * (f * 0.35f)).normalized);
+                    AimLimb(_lLowerArm, _lHand, (-up * 0.45f + right * (f * 0.75f)).normalized);
+                    break;
+                }
+                case 5: // Помахать рукой
+                {
+                    float w = Mathf.Sin(t * 9f);
+                    AimLimb(_lUpperLeg, _lLowerLeg, -up);
+                    AimLimb(_lLowerLeg, _lFoot, -up);
+                    AimLimb(_rUpperLeg, _rLowerLeg, -up);
+                    AimLimb(_rLowerLeg, _rFoot, -up);
+                    AimLimb(_lUpperArm, _lLowerArm, (-up * 0.95f - right * 0.14f).normalized);
+                    AimLimb(_lLowerArm, _lHand, -up);
+                    AimLimb(_rUpperArm, _rLowerArm, (up * 0.65f + right * 0.65f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (up * 0.92f + right * (w * 0.45f)).normalized);
+                    break;
+                }
+                case 6: // Присядка / Казачок
+                {
+                    float k = Mathf.Sin(t * 8.5f);
+                    AimLimb(_lUpperLeg, _lLowerLeg, (fwd * Mathf.Max(0.2f, k) * 0.9f - up * 0.45f).normalized);
+                    AimLimb(_lLowerLeg, _lFoot, (k > 0 ? fwd * 0.7f - up * 0.4f : -up).normalized);
+                    AimLimb(_rUpperLeg, _rLowerLeg, (fwd * Mathf.Max(0.2f, -k) * 0.9f - up * 0.45f).normalized);
+                    AimLimb(_rLowerLeg, _rFoot, (k < 0 ? fwd * 0.7f - up * 0.4f : -up).normalized);
+                    AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.65f - up * 0.55f).normalized);
+                    AimLimb(_rLowerArm, _rHand, (fwd * 0.5f - right * 0.8f).normalized);
+                    AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.65f - up * 0.55f).normalized);
+                    AimLimb(_lLowerArm, _lHand, (fwd * 0.5f + right * 0.8f).normalized);
+                    break;
+                }
             }
         }
 

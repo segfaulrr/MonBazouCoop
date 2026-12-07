@@ -89,6 +89,7 @@ namespace MonBazouCoop
         public bool HasBag;
         public Vector3 BagPos;
         public float BagYaw;
+        public byte EmoteId;
         public float LastUpdateTime;
     }
 
@@ -119,7 +120,7 @@ namespace MonBazouCoop
         public static byte[] BuildPlayerState(
             string name, Vector3 pos, float yaw, float pitch, bool crouch, bool running,
             int vehIdx, string holding, byte pose, byte holdMode, bool sleeping,
-            bool hasBag, Vector3 bagPos, float bagYaw)
+            bool hasBag, Vector3 bagPos, float bagYaw, byte emoteId)
         {
             using var ms = new MemoryStream();
             using var bw = new BinaryWriter(ms, Encoding.UTF8);
@@ -138,6 +139,7 @@ namespace MonBazouCoop
             bw.Write(hasBag);
             bw.Write(bagPos.x); bw.Write(bagPos.y); bw.Write(bagPos.z);
             bw.Write(bagYaw);
+            bw.Write(emoteId);
             return ms.ToArray();
         }
 
@@ -159,6 +161,7 @@ namespace MonBazouCoop
                 HasBag = br.ReadBoolean(),
                 BagPos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                 BagYaw = br.ReadSingle(),
+                EmoteId = br.ReadByte(),
                 LastUpdateTime = now
             };
         }
