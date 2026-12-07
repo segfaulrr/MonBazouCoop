@@ -362,20 +362,20 @@ namespace MonBazouCoop
             if (_spine == null) _spine = FindBone(all, "spine", "chest", "torso");
             if (_head == null) _head = FindBone(all, "head");
 
-            if (_lUpperArm == null) _lUpperArm = FindLimbBone(all, true, "upperarm", "upper_arm", "shoulder", "bicep", "arm");
-            if (_lLowerArm == null) _lLowerArm = FindLimbBone(all, true, "forearm", "lowerarm", "lower_arm", "elbow");
+            if (_lUpperArm == null) _lUpperArm = FindLimbBone(all, true, "upper arm", "upperarm", "upper_arm", "bicep");
+            if (_lLowerArm == null) _lLowerArm = FindLimbBone(all, true, "lower arm", "forearm", "lowerarm", "lower_arm", "elbow");
             if (_lHand == null) _lHand = FindLimbBone(all, true, "hand", "wrist");
 
-            if (_rUpperArm == null) _rUpperArm = FindLimbBone(all, false, "upperarm", "upper_arm", "shoulder", "bicep", "arm");
-            if (_rLowerArm == null) _rLowerArm = FindLimbBone(all, false, "forearm", "lowerarm", "lower_arm", "elbow");
+            if (_rUpperArm == null) _rUpperArm = FindLimbBone(all, false, "upper arm", "upperarm", "upper_arm", "bicep");
+            if (_rLowerArm == null) _rLowerArm = FindLimbBone(all, false, "lower arm", "forearm", "lowerarm", "lower_arm", "elbow");
             if (_rHand == null) _rHand = FindLimbBone(all, false, "hand", "wrist");
 
-            if (_lUpperLeg == null) _lUpperLeg = FindLimbBone(all, true, "upleg", "upperleg", "upper_leg", "thigh", "hip", "leg");
-            if (_lLowerLeg == null) _lLowerLeg = FindLimbBone(all, true, "lowerleg", "lower_leg", "calf", "shin", "knee");
+            if (_lUpperLeg == null) _lUpperLeg = FindLimbBone(all, true, "upper leg", "upleg", "upperleg", "upper_leg", "thigh");
+            if (_lLowerLeg == null) _lLowerLeg = FindLimbBone(all, true, "lower leg", "lowerleg", "lower_leg", "calf", "shin", "knee");
             if (_lFoot == null) _lFoot = FindLimbBone(all, true, "foot", "ankle");
 
-            if (_rUpperLeg == null) _rUpperLeg = FindLimbBone(all, false, "upleg", "upperleg", "upper_leg", "thigh", "hip", "leg");
-            if (_rLowerLeg == null) _rLowerLeg = FindLimbBone(all, false, "lowerleg", "lower_leg", "calf", "shin", "knee");
+            if (_rUpperLeg == null) _rUpperLeg = FindLimbBone(all, false, "upper leg", "upleg", "upperleg", "upper_leg", "thigh");
+            if (_rLowerLeg == null) _rLowerLeg = FindLimbBone(all, false, "lower leg", "lowerleg", "lower_leg", "calf", "shin", "knee");
             if (_rFoot == null) _rFoot = FindLimbBone(all, false, "foot", "ankle");
 
             // Если нижние кости не нашлись по имени, пробуем взять первого ребёнка у бедра/плеча
