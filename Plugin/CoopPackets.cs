@@ -14,7 +14,16 @@ namespace MonBazouCoop
         Chat = 6,
         GiftCash = 7,
         Bye = 8,
-        WakeUp = 9
+        WakeUp = 9,
+        ItemSync = 10
+    }
+
+    public struct RemoteItemSync
+    {
+        public string PrefabName;
+        public Vector3 PrevPosHint;
+        public Vector3 Pos;
+        public Quaternion Rot;
     }
 
     public enum PlayerPoseMode : byte
@@ -130,7 +139,7 @@ namespace MonBazouCoop
             return ms.ToArray();
         }
 
-        public static byte[] BuildWorldSync(int hour, int minute, int cash)
+        public static byte[] BuildWorldSync(int hour, int minute, int cash, int day, int weatherIdx)
         {
             using var ms = new MemoryStream();
             using var bw = new BinaryWriter(ms, Encoding.UTF8);
@@ -138,7 +147,32 @@ namespace MonBazouCoop
             bw.Write(hour);
             bw.Write(minute);
             bw.Write(cash);
+            bw.Write(day);
+            bw.Write(weatherIdx);
             return ms.ToArray();
+        }
+
+        public static byte[] BuildItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot)
+        {
+            using var ms = new MemoryStream();
+            using var bw = new BinaryWriter(ms, Encoding.UTF8);
+            bw.Write((byte)PacketType.ItemSync);
+            bw.Write(prefab ?? "");
+            bw.Write(prevPos.x); bw.Write(prevPos.y); bw.Write(prevPos.z);
+            bw.Write(pos.x); bw.Write(pos.y); bw.Write(pos.z);
+            bw.Write(rot.x); bw.Write(rot.y); bw.Write(rot.z); bw.Write(rot.w);
+            return ms.ToArray();
+        }
+
+        public static RemoteItemSync ReadItemSync(BinaryReader br)
+        {
+            return new RemoteItemSync
+            {
+                PrefabName = br.ReadString(),
+                PrevPosHint = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
+                Rot = new Quaternion(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle())
+            };
         }
 
         public static byte[] BuildChat(string text)

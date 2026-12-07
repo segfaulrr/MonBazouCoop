@@ -28,6 +28,8 @@ namespace MonBazouCoop
 
         private float _nextPlayerSend;
         private float _nextWorldSend;
+        private float _nextRoundRobinVeh;
+        private float _nextItemSync;
         private float _sleepWakeCooldown;
         private float _menuWaitTimer;
         private bool _autoContinued;
@@ -183,11 +185,18 @@ namespace MonBazouCoop
             while (_net.IncomingVehicles.TryDequeue(out var vst))
                 _sync.ApplyRemoteVehicle(vst);
 
+            while (_net.IncomingItems.TryDequeue(out var ist))
+                _sync.ApplyRemoteItem(ist);
+
             while (_net.IncomingWorldSync.TryDequeue(out var ws))
             {
                 if (_cfg.Mode == CoopMode.Client)
                 {
-                    if (_cfg.SyncTime) _sync.SetTime(ws.hour, ws.minute);
+                    if (_cfg.SyncTime)
+                    {
+                        _sync.SetTime(ws.hour, ws.minute);
+                        _sync.SetWorldDayAndWeather(ws.day, ws.weatherIdx);
+                    }
                     if (_cfg.SharedCash) _sync.SyncCashToTarget(ws.cash);
                 }
             }
@@ -203,7 +212,8 @@ namespace MonBazouCoop
                     _sleepWakeCooldown = now + 2.0f;
                     _bags.ExitSleep(_sync.GameplayRef);
                     _sync.PerformDynamicSleepHost(out int sleptH, out int wakeH, out int wakeM);
-                    _net.SendWorldSync(wakeH, wakeM, _sync.GetCash());
+                    _sync.GetWorldDayAndWeather(out int sDay, out int sWeath);
+                    _net.SendWorldSync(wakeH, wakeM, _sync.GetCash(), sDay, sWeath);
                     _net.SendWakeUp();
                     _sync.ShowNotice("Доброе утро!", $"Поспали {sleptH} ч. (подъём в {wakeH:D2}:{wakeM:D2}).");
                 }
@@ -222,13 +232,26 @@ namespace MonBazouCoop
 
                 if (vehIdx >= 0 && _sync.TryReadVehicle(vehIdx, out var vpos, out var vrot, out var vvel, out bool eng, out float steer))
                     _net.SendVehicleState(vehIdx, vpos, vrot, vvel, eng, steer);
+
+                if (_cfg.Mode == CoopMode.Host && now >= _nextRoundRobinVeh)
+                {
+                    _nextRoundRobinVeh = now + 0.18f;
+                    _sync.SyncRoundRobinVehicle(_net, vehIdx);
+                }
+            }
+
+            if (_net.IsConnected && now >= _nextItemSync)
+            {
+                _nextItemSync = now + 0.2f;
+                _sync.ScanAndSyncMovedItems(_net);
             }
 
             if (_net.IsConnected && _cfg.Mode == CoopMode.Host && now >= _nextWorldSend)
             {
                 _nextWorldSend = now + 0.5f;
                 _sync.GetTime(out int hr, out int min);
-                _net.SendWorldSync(hr, min, _sync.GetCash());
+                _sync.GetWorldDayAndWeather(out int day, out int weatherIdx);
+                _net.SendWorldSync(hr, min, _sync.GetCash(), day, weatherIdx);
             }
         }
 

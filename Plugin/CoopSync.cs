@@ -16,7 +16,11 @@ namespace MonBazouCoop
 
         private readonly List<NWH.Vehicle> _vehicles = new List<NWH.Vehicle>();
         private readonly Dictionary<int, float> _remoteControlTimers = new Dictionary<int, float>();
+        private readonly Dictionary<int, Vector3> _trackedItemPos = new Dictionary<int, Vector3>();
+        private readonly List<InteractableItems> _cachedItems = new List<InteractableItems>();
         private float _nextVehicleScan;
+        private float _nextItemScan;
+        private int _vehicleSyncCursor;
         private Vector3 _prevLocalPos;
         private float _prevPosTime;
         private bool _hasPrevPos;
@@ -37,8 +41,12 @@ namespace MonBazouCoop
             _eventMsg = null;
             _vehicles.Clear();
             _remoteControlTimers.Clear();
+            _trackedItemPos.Clear();
+            _cachedItems.Clear();
             _nextLookupTime = 0f;
             _nextVehicleScan = 0f;
+            _nextItemScan = 0f;
+            _vehicleSyncCursor = 0;
         }
 
         public bool IsInGameplay()
@@ -333,6 +341,133 @@ namespace MonBazouCoop
                 }
             }
             catch { }
+        }
+
+        public void GetWorldDayAndWeather(out int day, out int weatherIdx)
+        {
+            day = 1;
+            weatherIdx = -1;
+            try
+            {
+                var us = UniStorm.UniStormSystem.Instance;
+                if (us != null)
+                {
+                    day = us.Day;
+                    if (us.AllWeatherTypes != null && us.CurrentWeatherType != null)
+                        weatherIdx = us.AllWeatherTypes.IndexOf(us.CurrentWeatherType);
+                }
+            }
+            catch { }
+        }
+
+        public void SetWorldDayAndWeather(int day, int weatherIdx)
+        {
+            try
+            {
+                var us = UniStorm.UniStormSystem.Instance;
+                if (us == null) return;
+                us.Day = day;
+                if (weatherIdx >= 0 && us.AllWeatherTypes != null && weatherIdx < us.AllWeatherTypes.Count)
+                {
+                    var wt = us.AllWeatherTypes[weatherIdx];
+                    if (wt != null && us.CurrentWeatherType != wt)
+                        us.CurrentWeatherType = wt;
+                }
+            }
+            catch { }
+        }
+
+        public void SyncRoundRobinVehicle(ICoopTransport net, int localVehIdx)
+        {
+            RefreshVehiclesIfNeeded();
+            if (_vehicles.Count == 0) return;
+            _vehicleSyncCursor = (_vehicleSyncCursor + 1) % _vehicles.Count;
+            int idx = _vehicleSyncCursor;
+            if (idx == localVehIdx) return;
+            if (_remoteControlTimers.TryGetValue(idx, out float t) && Time.unscaledTime - t < 3.0f) return;
+
+            if (TryReadVehicle(idx, out var pos, out var rot, out var vel, out bool eng, out float steer))
+                net.SendVehicleState(idx, pos, rot, vel, eng, steer);
+        }
+
+        private void RefreshItemsIfNeeded()
+        {
+            if (Time.unscaledTime < _nextItemScan && _cachedItems.Count > 0) return;
+            _nextItemScan = Time.unscaledTime + 3.0f;
+            try
+            {
+                _cachedItems.Clear();
+                _cachedItems.AddRange(UnityEngine.Object.FindObjectsOfType<InteractableItems>());
+            }
+            catch { }
+        }
+
+        public void ScanAndSyncMovedItems(ICoopTransport net)
+        {
+            var pTr = GetLocalPlayerTransform();
+            if (pTr == null) return;
+            RefreshItemsIfNeeded();
+            Vector3 pPos = pTr.position;
+            InteractableItems held = _gameplay?.Player?.Get_HoldingItem;
+
+            int sent = 0;
+            foreach (var it in _cachedItems)
+            {
+                if (it == null || it == held || !it.gameObject.activeInHierarchy) continue;
+                Vector3 ip = it.transform.position;
+                if ((ip - pPos).sqrMagnitude > 324f) continue; // 18m
+
+                int id = it.GetInstanceID();
+                if (_trackedItemPos.TryGetValue(id, out Vector3 prev))
+                {
+                    if ((ip - prev).sqrMagnitude > 0.02f) // > 0.14m
+                    {
+                        _trackedItemPos[id] = ip;
+                        string pname = it.PrefabName ?? it.name;
+                        net.SendItemSync(pname, prev, ip, it.transform.rotation);
+                        if (++sent >= 4) break;
+                    }
+                }
+                else
+                {
+                    _trackedItemPos[id] = ip;
+                }
+            }
+        }
+
+        public void ApplyRemoteItem(RemoteItemSync st)
+        {
+            RefreshItemsIfNeeded();
+            InteractableItems held = _gameplay?.Player?.Get_HoldingItem;
+            InteractableItems best = null;
+            float bestDistSq = 64f; // max 8m from hint
+
+            foreach (var it in _cachedItems)
+            {
+                if (it == null || it == held || !it.gameObject.activeInHierarchy) continue;
+                string pname = it.PrefabName ?? it.name;
+                if (!string.Equals(pname, st.PrefabName, StringComparison.Ordinal)) continue;
+
+                float dSq = (it.transform.position - st.PrevPosHint).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = it;
+                }
+            }
+
+            if (best != null)
+            {
+                best.transform.position = Vector3.Lerp(best.transform.position, st.Pos, 0.7f);
+                best.transform.rotation = Quaternion.Slerp(best.transform.rotation, st.Rot, 0.7f);
+                var rb = best.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                _trackedItemPos[best.GetInstanceID()] = best.transform.position;
+            }
         }
 
         public bool CanLocalSleep(out string reason)

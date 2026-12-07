@@ -23,9 +23,10 @@ namespace MonBazouCoop
 
         public ConcurrentQueue<string> IncomingChats { get; } = new ConcurrentQueue<string>();
         public ConcurrentQueue<int> IncomingGiftCash { get; } = new ConcurrentQueue<int>();
-        public ConcurrentQueue<(int hour, int minute, int cash)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int)>();
+        public ConcurrentQueue<(int hour, int minute, int cash, int day, int weatherIdx)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int, int, int)>();
         public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
         public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
+        public ConcurrentQueue<RemoteItemSync> IncomingItems { get; } = new ConcurrentQueue<RemoteItemSync>();
 
         public void Start(CoopConfig cfg)
         {
@@ -40,7 +41,7 @@ namespace MonBazouCoop
                 else
                 {
                     _udp = new UdpClient(0);
-                    _remoteEp = new IPEndPoint(IPAddress.Parse(cfg.HostIp.Trim()), cfg.Port);
+                    _remoteEp = ResolveEndpoint(cfg.HostIp, cfg.Port);
                 }
 
                 try
@@ -160,7 +161,11 @@ namespace MonBazouCoop
                     break;
 
                 case PacketType.WorldSync:
-                    IncomingWorldSync.Enqueue((br.ReadInt32(), br.ReadInt32(), br.ReadInt32()));
+                    IncomingWorldSync.Enqueue((br.ReadInt32(), br.ReadInt32(), br.ReadInt32(), br.ReadInt32(), br.ReadInt32()));
+                    break;
+
+                case PacketType.ItemSync:
+                    IncomingItems.Enqueue(CoopPackets.ReadItemSync(br));
                     break;
 
                 case PacketType.Chat:
@@ -179,6 +184,32 @@ namespace MonBazouCoop
             }
         }
 
+        private static IPEndPoint ResolveEndpoint(string rawHost, int defaultPort)
+        {
+            string h = (rawHost ?? "127.0.0.1").Trim();
+            int port = defaultPort;
+            int colon = h.LastIndexOf(':');
+            if (colon > 0 && colon < h.Length - 1 && int.TryParse(h.Substring(colon + 1), out int parsedPort) && parsedPort > 0 && parsedPort <= 65535)
+            {
+                port = parsedPort;
+                h = h.Substring(0, colon).Trim();
+            }
+
+            if (IPAddress.TryParse(h, out var ip))
+                return new IPEndPoint(ip, port);
+
+            var addrs = Dns.GetHostAddresses(h);
+            foreach (var a in addrs)
+            {
+                if (a.AddressFamily == AddressFamily.InterNetwork)
+                    return new IPEndPoint(a, port);
+            }
+            if (addrs.Length > 0)
+                return new IPEndPoint(addrs[0], port);
+
+            return new IPEndPoint(IPAddress.Loopback, port);
+        }
+
         private void SendBytes(byte[] bytes)
         {
             if (!_running || _udp == null || _remoteEp == null) return;
@@ -194,8 +225,11 @@ namespace MonBazouCoop
         public void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
             => SendBytes(CoopPackets.BuildVehicleState(idx, pos, rot, vel, engine, steer));
 
-        public void SendWorldSync(int hour, int minute, int cash)
-            => SendBytes(CoopPackets.BuildWorldSync(hour, minute, cash));
+        public void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx)
+            => SendBytes(CoopPackets.BuildWorldSync(hour, minute, cash, day, weatherIdx));
+
+        public void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot)
+            => SendBytes(CoopPackets.BuildItemSync(prefab, prevPos, pos, rot));
 
         public void SendChat(string text)
             => SendBytes(CoopPackets.BuildChat(text));

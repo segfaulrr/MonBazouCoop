@@ -39,9 +39,10 @@ namespace MonBazouCoop
 
         public ConcurrentQueue<string> IncomingChats { get; } = new ConcurrentQueue<string>();
         public ConcurrentQueue<int> IncomingGiftCash { get; } = new ConcurrentQueue<int>();
-        public ConcurrentQueue<(int hour, int minute, int cash)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int)>();
+        public ConcurrentQueue<(int hour, int minute, int cash, int day, int weatherIdx)> IncomingWorldSync { get; } = new ConcurrentQueue<(int, int, int, int, int)>();
         public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
         public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
+        public ConcurrentQueue<RemoteItemSync> IncomingItems { get; } = new ConcurrentQueue<RemoteItemSync>();
 
         public static bool EnsureSteamInitialized()
         {
@@ -297,7 +298,11 @@ namespace MonBazouCoop
                     break;
 
                 case PacketType.WorldSync:
-                    IncomingWorldSync.Enqueue((br.ReadInt32(), br.ReadInt32(), br.ReadInt32()));
+                    IncomingWorldSync.Enqueue((br.ReadInt32(), br.ReadInt32(), br.ReadInt32(), br.ReadInt32(), br.ReadInt32()));
+                    break;
+
+                case PacketType.ItemSync:
+                    IncomingItems.Enqueue(CoopPackets.ReadItemSync(br));
                     break;
 
                 case PacketType.Chat:
@@ -336,8 +341,11 @@ namespace MonBazouCoop
         public void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer)
             => SendRaw(CoopPackets.BuildVehicleState(idx, pos, rot, vel, engine, steer), false);
 
-        public void SendWorldSync(int hour, int minute, int cash)
-            => SendRaw(CoopPackets.BuildWorldSync(hour, minute, cash), true);
+        public void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx)
+            => SendRaw(CoopPackets.BuildWorldSync(hour, minute, cash, day, weatherIdx), true);
+
+        public void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot)
+            => SendRaw(CoopPackets.BuildItemSync(prefab, prevPos, pos, rot), false);
 
         public void SendChat(string text)
             => SendRaw(CoopPackets.BuildChat(text), true);
