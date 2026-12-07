@@ -43,6 +43,7 @@ namespace MonBazouCoop
         public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
         public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
         public ConcurrentQueue<RemoteItemSync> IncomingItems { get; } = new ConcurrentQueue<RemoteItemSync>();
+        public ConcurrentQueue<RemoteDoorState> IncomingDoors { get; } = new ConcurrentQueue<RemoteDoorState>();
 
         public static bool EnsureSteamInitialized()
         {
@@ -305,6 +306,10 @@ namespace MonBazouCoop
                     IncomingItems.Enqueue(CoopPackets.ReadItemSync(br));
                     break;
 
+                case PacketType.DoorState:
+                    IncomingDoors.Enqueue(CoopPackets.ReadDoorState(br));
+                    break;
+
                 case PacketType.Chat:
                     IncomingChats.Enqueue(br.ReadString());
                     break;
@@ -346,6 +351,9 @@ namespace MonBazouCoop
 
         public void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot)
             => SendRaw(CoopPackets.BuildItemSync(prefab, prevPos, pos, rot), false);
+
+        public void SendDoorState(byte kind, int idx, bool isOpen)
+            => SendRaw(CoopPackets.BuildDoorState(kind, idx, isOpen), true);
 
         public void SendChat(string text)
             => SendRaw(CoopPackets.BuildChat(text), true);

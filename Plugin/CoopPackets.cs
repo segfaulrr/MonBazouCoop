@@ -15,7 +15,15 @@ namespace MonBazouCoop
         GiftCash = 7,
         Bye = 8,
         WakeUp = 9,
-        ItemSync = 10
+        ItemSync = 10,
+        DoorState = 11
+    }
+
+    public struct RemoteDoorState
+    {
+        public byte Kind;
+        public int Index;
+        public bool IsOpen;
     }
 
     public struct RemoteItemSync
@@ -172,6 +180,27 @@ namespace MonBazouCoop
                 PrevPosHint = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                 Pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle()),
                 Rot = new Quaternion(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle())
+            };
+        }
+
+        public static byte[] BuildDoorState(byte kind, int idx, bool isOpen)
+        {
+            using var ms = new MemoryStream();
+            using var bw = new BinaryWriter(ms, Encoding.UTF8);
+            bw.Write((byte)PacketType.DoorState);
+            bw.Write(kind);
+            bw.Write(idx);
+            bw.Write(isOpen);
+            return ms.ToArray();
+        }
+
+        public static RemoteDoorState ReadDoorState(BinaryReader br)
+        {
+            return new RemoteDoorState
+            {
+                Kind = br.ReadByte(),
+                Index = br.ReadInt32(),
+                IsOpen = br.ReadBoolean()
             };
         }
 

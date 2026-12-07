@@ -317,26 +317,77 @@ namespace MonBazouCoop
 
         private void CacheBones()
         {
-            if (_anim == null || !_anim.isHuman) return;
-            _hips = _anim.GetBoneTransform(HumanBodyBones.Hips);
-            _spine = _anim.GetBoneTransform(HumanBodyBones.Spine);
-            _head = _anim.GetBoneTransform(HumanBodyBones.Head);
+            if (_anim == null) return;
+            if (_anim.isHuman)
+            {
+                _hips = _anim.GetBoneTransform(HumanBodyBones.Hips);
+                _spine = _anim.GetBoneTransform(HumanBodyBones.Spine);
+                _head = _anim.GetBoneTransform(HumanBodyBones.Head);
 
-            _lUpperArm = _anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
-            _lLowerArm = _anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
-            _lHand = _anim.GetBoneTransform(HumanBodyBones.LeftHand);
+                _lUpperArm = _anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                _lLowerArm = _anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                _lHand = _anim.GetBoneTransform(HumanBodyBones.LeftHand);
 
-            _rUpperArm = _anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
-            _rLowerArm = _anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
-            _rHand = _anim.GetBoneTransform(HumanBodyBones.RightHand);
+                _rUpperArm = _anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                _rLowerArm = _anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+                _rHand = _anim.GetBoneTransform(HumanBodyBones.RightHand);
 
-            _lUpperLeg = _anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
-            _lLowerLeg = _anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
-            _lFoot = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                _lUpperLeg = _anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                _lLowerLeg = _anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                _lFoot = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
 
-            _rUpperLeg = _anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
-            _rLowerLeg = _anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
-            _rFoot = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                _rUpperLeg = _anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                _rLowerLeg = _anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+                _rFoot = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
+            }
+
+            // Fallback для Generic-ригов (поиск костей по имени)
+            var all = _anim.GetComponentsInChildren<Transform>(true);
+            if (_hips == null) _hips = FindBone(all, "hips", "pelvis");
+            if (_spine == null) _spine = FindBone(all, "spine");
+            if (_head == null) _head = FindBone(all, "head");
+
+            if (_lUpperArm == null) _lUpperArm = FindLimbBone(all, true, "upperarm", "upper_arm", "shoulder");
+            if (_lLowerArm == null) _lLowerArm = FindLimbBone(all, true, "forearm", "lowerarm", "lower_arm");
+            if (_lHand == null) _lHand = FindLimbBone(all, true, "hand");
+
+            if (_rUpperArm == null) _rUpperArm = FindLimbBone(all, false, "upperarm", "upper_arm", "shoulder");
+            if (_rLowerArm == null) _rLowerArm = FindLimbBone(all, false, "forearm", "lowerarm", "lower_arm");
+            if (_rHand == null) _rHand = FindLimbBone(all, false, "hand");
+
+            if (_lUpperLeg == null) _lUpperLeg = FindLimbBone(all, true, "upleg", "upperleg", "upper_leg", "thigh");
+            if (_lLowerLeg == null) _lLowerLeg = FindLimbBone(all, true, "lowerleg", "lower_leg", "calf", "shin", "leg");
+            if (_lFoot == null) _lFoot = FindLimbBone(all, true, "foot");
+
+            if (_rUpperLeg == null) _rUpperLeg = FindLimbBone(all, false, "upleg", "upperleg", "upper_leg", "thigh");
+            if (_rLowerLeg == null) _rLowerLeg = FindLimbBone(all, false, "lowerleg", "lower_leg", "calf", "shin", "leg");
+            if (_rFoot == null) _rFoot = FindLimbBone(all, false, "foot");
+        }
+
+        private static Transform FindBone(Transform[] all, params string[] keys)
+        {
+            foreach (var t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                foreach (var k in keys)
+                    if (n.Contains(k)) return t;
+            }
+            return null;
+        }
+
+        private static Transform FindLimbBone(Transform[] all, bool left, params string[] keys)
+        {
+            foreach (var t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                bool isL = n.Contains("left") || n.EndsWith("_l") || n.EndsWith(".l") || n.Contains(" l ");
+                bool isR = n.Contains("right") || n.EndsWith("_r") || n.EndsWith(".r") || n.Contains(" r ");
+                if (left && !isL) continue;
+                if (!left && !isR) continue;
+                foreach (var k in keys)
+                    if (n.Contains(k)) return t;
+            }
+            return null;
         }
 
         private void ResetToIdle()
@@ -412,7 +463,7 @@ namespace MonBazouCoop
 
         private void LateUpdate()
         {
-            if (_anim == null || !_anim.isHuman || _root == null) return;
+            if (_anim == null || _root == null) return;
             if (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving) return;
 
             _anim.enabled = false;
@@ -443,6 +494,8 @@ namespace MonBazouCoop
                 _hips.localPosition = _hipsBindLocalPos + new Vector3(0f, bob, 0f);
                 _hips.localRotation = _hipsBindLocalRot;
             }
+            if (_hips != null && _spine != null)
+                AimLimb(_hips, _spine, up);
             if (_hasBindPose && _spine != null)
             {
                 float breath = Mathf.Sin(Time.time * 2.0f) * 1.4f;

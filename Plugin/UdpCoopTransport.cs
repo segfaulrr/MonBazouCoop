@@ -27,6 +27,7 @@ namespace MonBazouCoop
         public ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; } = new ConcurrentQueue<RemoteVehicleState>();
         public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
         public ConcurrentQueue<RemoteItemSync> IncomingItems { get; } = new ConcurrentQueue<RemoteItemSync>();
+        public ConcurrentQueue<RemoteDoorState> IncomingDoors { get; } = new ConcurrentQueue<RemoteDoorState>();
 
         public void Start(CoopConfig cfg)
         {
@@ -168,6 +169,10 @@ namespace MonBazouCoop
                     IncomingItems.Enqueue(CoopPackets.ReadItemSync(br));
                     break;
 
+                case PacketType.DoorState:
+                    IncomingDoors.Enqueue(CoopPackets.ReadDoorState(br));
+                    break;
+
                 case PacketType.Chat:
                     IncomingChats.Enqueue(br.ReadString());
                     break;
@@ -230,6 +235,9 @@ namespace MonBazouCoop
 
         public void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot)
             => SendBytes(CoopPackets.BuildItemSync(prefab, prevPos, pos, rot));
+
+        public void SendDoorState(byte kind, int idx, bool isOpen)
+            => SendBytes(CoopPackets.BuildDoorState(kind, idx, isOpen));
 
         public void SendChat(string text)
             => SendBytes(CoopPackets.BuildChat(text));

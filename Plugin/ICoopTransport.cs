@@ -16,6 +16,7 @@ namespace MonBazouCoop
         ConcurrentQueue<RemoteVehicleState> IncomingVehicles { get; }
         ConcurrentQueue<bool> IncomingWakeUps { get; }
         ConcurrentQueue<RemoteItemSync> IncomingItems { get; }
+        ConcurrentQueue<RemoteDoorState> IncomingDoors { get; }
 
         void Start(CoopConfig cfg);
         void Stop();
@@ -28,6 +29,7 @@ namespace MonBazouCoop
         void SendVehicleState(int idx, Vector3 pos, Quaternion rot, Vector3 vel, bool engine, float steer);
         void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx);
         void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot);
+        void SendDoorState(byte kind, int idx, bool isOpen);
         void SendChat(string text);
         void SendGiftCash(int amount);
         void SendWakeUp();

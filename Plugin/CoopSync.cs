@@ -18,6 +18,12 @@ namespace MonBazouCoop
         private readonly Dictionary<int, float> _remoteControlTimers = new Dictionary<int, float>();
         private readonly Dictionary<int, Vector3> _trackedItemPos = new Dictionary<int, Vector3>();
         private readonly List<InteractableItems> _cachedItems = new List<InteractableItems>();
+        private readonly List<Furniture_Door> _furnDoors = new List<Furniture_Door>();
+        private readonly List<Vehicle_Door> _vehDoors = new List<Vehicle_Door>();
+        private readonly List<Vehicle_Trunk> _vehTrunks = new List<Vehicle_Trunk>();
+        private readonly List<Vehicle_Hood> _vehHoods = new List<Vehicle_Hood>();
+        private readonly Dictionary<int, bool> _doorStates = new Dictionary<int, bool>();
+        private float _nextDoorScan;
         private float _nextVehicleScan;
         private float _nextItemScan;
         private int _vehicleSyncCursor;
@@ -43,7 +49,13 @@ namespace MonBazouCoop
             _remoteControlTimers.Clear();
             _trackedItemPos.Clear();
             _cachedItems.Clear();
+            _furnDoors.Clear();
+            _vehDoors.Clear();
+            _vehTrunks.Clear();
+            _vehHoods.Clear();
+            _doorStates.Clear();
             _nextLookupTime = 0f;
+            _nextDoorScan = 0f;
             _nextVehicleScan = 0f;
             _nextItemScan = 0f;
             _vehicleSyncCursor = 0;
@@ -468,6 +480,115 @@ namespace MonBazouCoop
                 }
                 _trackedItemPos[best.GetInstanceID()] = best.transform.position;
             }
+        }
+
+        private static string GetPath(Transform t)
+        {
+            if (t == null) return "";
+            var sb = new System.Text.StringBuilder(t.name);
+            var p = t.parent;
+            while (p != null)
+            {
+                sb.Insert(0, p.name + "/");
+                p = p.parent;
+            }
+            return sb.ToString();
+        }
+
+        private void RefreshDoorsIfNeeded()
+        {
+            if (Time.unscaledTime < _nextDoorScan && (_furnDoors.Count > 0 || _vehDoors.Count > 0)) return;
+            _nextDoorScan = Time.unscaledTime + 4.0f;
+            try
+            {
+                _furnDoors.Clear();
+                _furnDoors.AddRange(UnityEngine.Object.FindObjectsOfType<Furniture_Door>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _vehDoors.Clear();
+                _vehDoors.AddRange(UnityEngine.Object.FindObjectsOfType<Vehicle_Door>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _vehTrunks.Clear();
+                _vehTrunks.AddRange(UnityEngine.Object.FindObjectsOfType<Vehicle_Trunk>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _vehHoods.Clear();
+                _vehHoods.AddRange(UnityEngine.Object.FindObjectsOfType<Vehicle_Hood>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+            }
+            catch { }
+        }
+
+        public void ScanAndSyncDoors(ICoopTransport net)
+        {
+            RefreshDoorsIfNeeded();
+            SyncDoorList(net, 0, _furnDoors, d => d.Get_IsOpen);
+            SyncDoorList(net, 1, _vehDoors, d => d.Get_IsOpen);
+            SyncDoorList(net, 2, _vehTrunks, d => d.Get_IsOpen);
+            SyncDoorList(net, 3, _vehHoods, d => d.Get_IsOpen);
+        }
+
+        private void SyncDoorList<T>(ICoopTransport net, byte kind, List<T> list, Func<T, bool> isOpenFn) where T : UnityEngine.Object
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var item = list[i];
+                if (item == null) continue;
+                bool cur = false;
+                try { cur = isOpenFn(item); } catch { continue; }
+                int key = (kind << 20) | i;
+                if (_doorStates.TryGetValue(key, out bool prev))
+                {
+                    if (prev != cur)
+                    {
+                        _doorStates[key] = cur;
+                        net.SendDoorState(kind, i, cur);
+                    }
+                }
+                else
+                {
+                    _doorStates[key] = cur;
+                }
+            }
+        }
+
+        public void ApplyRemoteDoor(RemoteDoorState st)
+        {
+            RefreshDoorsIfNeeded();
+            int key = (st.Kind << 20) | st.Index;
+            _doorStates[key] = st.IsOpen;
+            try
+            {
+                if (st.Kind == 0 && st.Index >= 0 && st.Index < _furnDoors.Count)
+                {
+                    var d = _furnDoors[st.Index];
+                    if (d != null && d.Get_IsOpen != st.IsOpen)
+                        d.ToggleDoor();
+                }
+                else if (st.Kind == 1 && st.Index >= 0 && st.Index < _vehDoors.Count)
+                {
+                    var d = _vehDoors[st.Index];
+                    if (d != null && d.Get_IsOpen != st.IsOpen)
+                        d.ToggleDoor();
+                }
+                else if (st.Kind == 2 && st.Index >= 0 && st.Index < _vehTrunks.Count)
+                {
+                    var tr = _vehTrunks[st.Index];
+                    if (tr != null && tr.Get_IsOpen != st.IsOpen)
+                    {
+                        if (!st.IsOpen) tr.CloseTrunk();
+                        else
+                        {
+                            var btn = tr.transform.root.GetComponentInChildren<Vehicle_Trunk_Button>(true);
+                            if (btn != null) btn.MouseDown();
+                        }
+                    }
+                }
+                else if (st.Kind == 3 && st.Index >= 0 && st.Index < _vehHoods.Count)
+                {
+                    var h = _vehHoods[st.Index];
+                    if (h != null && h.Get_IsOpen != st.IsOpen)
+                    {
+                        if (st.IsOpen) h.Open();
+                        else h.Close();
+                    }
+                }
+            }
+            catch { }
         }
 
         public bool CanLocalSleep(out string reason)
