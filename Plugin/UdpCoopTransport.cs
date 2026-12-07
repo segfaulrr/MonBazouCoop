@@ -16,10 +16,22 @@ namespace MonBazouCoop
         private float _lastHelloSent;
         private float _lastPacketReceivedTime;
 
+        private readonly object _stateLock = new object();
+        private RemotePlayerState _remotePlayer;
+        private bool _hasRemotePlayer;
+
         public bool IsStarted => _running;
         public bool IsConnected { get; private set; }
-        public RemotePlayerState RemotePlayer { get; private set; }
-        public bool HasRemotePlayer { get; private set; }
+        public RemotePlayerState RemotePlayer
+        {
+            get { lock (_stateLock) return _remotePlayer; }
+            private set { lock (_stateLock) _remotePlayer = value; }
+        }
+        public bool HasRemotePlayer
+        {
+            get { lock (_stateLock) return _hasRemotePlayer; }
+            private set { lock (_stateLock) _hasRemotePlayer = value; }
+        }
 
         public ConcurrentQueue<string> IncomingChats { get; } = new ConcurrentQueue<string>();
         public ConcurrentQueue<int> IncomingGiftCash { get; } = new ConcurrentQueue<int>();
@@ -134,12 +146,16 @@ namespace MonBazouCoop
             switch (type)
             {
                 case PacketType.Hello:
-                    var rp = RemotePlayer;
-                    rp.Name = br.ReadString();
-                    RemotePlayer = rp;
+                    string hName = br.ReadString();
+                    lock (_stateLock)
+                    {
+                        var rp = _remotePlayer;
+                        rp.Name = hName;
+                        _remotePlayer = rp;
+                    }
                     SendBytes(CoopPackets.BuildSimple(PacketType.Welcome));
                     if (!wasConnected)
-                        IncomingChats.Enqueue($"[UDP] {rp.Name} подключился!");
+                        IncomingChats.Enqueue($"[UDP] {hName} подключился!");
                     break;
 
                 case PacketType.Welcome:
@@ -148,8 +164,12 @@ namespace MonBazouCoop
                     break;
 
                 case PacketType.PlayerState:
-                    RemotePlayer = CoopPackets.ReadPlayerState(br, NetNow);
-                    HasRemotePlayer = true;
+                    var pst = CoopPackets.ReadPlayerState(br, NetNow);
+                    lock (_stateLock)
+                    {
+                        _remotePlayer = pst;
+                        _hasRemotePlayer = true;
+                    }
                     break;
 
                 case PacketType.WakeUp:

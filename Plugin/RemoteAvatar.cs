@@ -158,8 +158,15 @@ namespace MonBazouCoop
 
         public void ApplyRemoteState(RemotePlayerState st)
         {
+            if (float.IsNaN(st.Pos.x) || float.IsNaN(st.Pos.y) || float.IsNaN(st.Pos.z) ||
+                float.IsInfinity(st.Pos.x) || float.IsInfinity(st.Pos.y) || float.IsInfinity(st.Pos.z))
+                return;
+
+            bool firstSpawn = Root == null;
             EnsureCreated();
             _targetPos = st.Pos;
+            if (firstSpawn)
+                Root.transform.position = st.Pos;
             _targetYaw = st.Yaw;
             _targetPitch = st.Pitch;
             _targetCrouch = st.IsCrouch;
@@ -231,7 +238,11 @@ namespace MonBazouCoop
         public void UpdateSmooth(float dt)
         {
             if (Root == null) return;
-            Root.transform.position = Vector3.Lerp(Root.transform.position, _targetPos, dt * 16f);
+            dt = Mathf.Min(dt, 0.05f);
+            if ((Root.transform.position - _targetPos).sqrMagnitude > 100f)
+                Root.transform.position = _targetPos;
+            else
+                Root.transform.position = Vector3.Lerp(Root.transform.position, _targetPos, dt * 16f);
             bool isSeated = _targetPose == PlayerPoseMode.Sitting || _targetPose == PlayerPoseMode.Driving;
             float bodyYaw = isSeated ? _lockedSitYaw : _targetYaw;
             Quaternion targetRot = Quaternion.Euler(0f, bodyYaw, 0f);
@@ -482,6 +493,9 @@ namespace MonBazouCoop
                     if (wasAnimatorDriven)
                     {
                         _anim.enabled = true;
+                        _anim.SetBool("isWalking", false);
+                        _anim.SetBool("isDriving", false);
+                        _anim.SetBool("isSitting", false);
                         _anim.Rebind();
                         _anim.Update(0f);
                     }
