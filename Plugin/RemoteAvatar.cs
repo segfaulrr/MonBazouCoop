@@ -257,7 +257,11 @@ namespace MonBazouCoop
                 }
                 bool isLying = _targetPose == PlayerPoseMode.Lying;
                 Quaternion targetBodyRot = isLying ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.identity;
-                Vector3 targetBodyPos = isLying ? new Vector3(0f, 0.22f, 0.65f) : Vector3.zero;
+                Vector3 targetBodyPos = isLying
+                    ? new Vector3(0f, 0.22f, 0.65f)
+                    : ((_targetPose == PlayerPoseMode.Sitting || _targetPose == PlayerPoseMode.Driving)
+                        ? new Vector3(0f, -0.38f, 0f)
+                        : Vector3.zero);
                 float targetScaleY = (_poseController == null && !isLying && _targetCrouch) ? 0.68f : 1.0f;
 
                 _bodyPivot.localRotation = Quaternion.Slerp(_bodyPivot.localRotation, targetBodyRot, dt * 12f);
@@ -472,37 +476,9 @@ namespace MonBazouCoop
             _yaw = yaw;
 
             if (_anim == null || _pose == _appliedPose) return;
-            bool wasAnimatorDriven = _appliedPose == PlayerPoseMode.Sitting || _appliedPose == PlayerPoseMode.Driving;
-            bool nowAnimatorDriven = _pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving;
             _appliedPose = _pose;
-
-            try
-            {
-                if (nowAnimatorDriven || !_canProceduralRig)
-                {
-                    _anim.enabled = true;
-                    _anim.SetBool("isWalking", _pose == PlayerPoseMode.Walking);
-                    _anim.SetBool("isDriving", _pose == PlayerPoseMode.Driving);
-                    _anim.SetBool("isSitting", _pose == PlayerPoseMode.Sitting);
-                    int targetHash = _pose == PlayerPoseMode.Walking ? HashWalk : (_pose == PlayerPoseMode.Driving ? HashDrive : (_pose == PlayerPoseMode.Sitting ? HashSit : HashIdle));
-                    if (_anim.HasState(0, targetHash))
-                        _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
-                }
-                else
-                {
-                    if (wasAnimatorDriven)
-                    {
-                        _anim.enabled = true;
-                        _anim.SetBool("isWalking", false);
-                        _anim.SetBool("isDriving", false);
-                        _anim.SetBool("isSitting", false);
-                        _anim.Rebind();
-                        _anim.Update(0f);
-                    }
-                    _anim.enabled = false;
-                }
-            }
-            catch { }
+            if (_canProceduralRig)
+                _anim.enabled = false;
         }
 
         private void Update()
@@ -524,9 +500,7 @@ namespace MonBazouCoop
 
         private void LateUpdate()
         {
-            if (_anim == null || _root == null) return;
-            if (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving || !_canProceduralRig) return;
-
+            if (_anim == null || _root == null || !_canProceduralRig) return;
             _anim.enabled = false;
             ApplyProceduralStandingOrWalking();
         }
@@ -547,17 +521,15 @@ namespace MonBazouCoop
             Vector3 up = _root.up;
 
             float s = _walkWeight > 0.01f ? Mathf.Sin(_walkPhase) * _walkWeight : 0f;
-            float bob = _walkWeight > 0.01f ? Mathf.Abs(s) * 0.035f : Mathf.Sin(Time.time * 2.0f) * 0.006f;
 
             if (_hasBindPose && _hips != null)
             {
-                _hips.localPosition = _hipsBindLocalPos + new Vector3(0f, bob, 0f);
+                _hips.localPosition = _hipsBindLocalPos;
                 _hips.localRotation = _hipsBindLocalRot;
             }
             if (_hasBindPose && _spine != null)
             {
-                float breath = Mathf.Sin(Time.time * 2.0f) * 1.4f;
-                _spine.localRotation = _spineBindLocalRot * Quaternion.Euler(breath, 0f, 0f);
+                _spine.localRotation = _spineBindLocalRot;
             }
             if (_hasBindPose)
             {
@@ -571,16 +543,27 @@ namespace MonBazouCoop
                 if (_rLowerArm != null) _rLowerArm.localRotation = _rLowerArmBind;
             }
 
+            bool isSeated = _pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving;
+
             // Ноги
-            if (_walkWeight > 0.01f)
+            if (isSeated)
             {
-                Vector3 lThighDir = (-up + fwd * (s * 0.52f)).normalized;
-                Vector3 rThighDir = (-up + fwd * (-s * 0.52f)).normalized;
+                Vector3 thighSit = (fwd * 0.96f - up * 0.14f).normalized;
+                Vector3 shinSit = (-up * 0.98f - fwd * 0.12f).normalized;
+                AimLimb(_lUpperLeg, _lLowerLeg, thighSit);
+                AimLimb(_lLowerLeg, _lFoot, shinSit);
+                AimLimb(_rUpperLeg, _rLowerLeg, thighSit);
+                AimLimb(_rLowerLeg, _rFoot, shinSit);
+            }
+            else if (_walkWeight > 0.01f)
+            {
+                Vector3 lThighDir = (-up + fwd * (s * 0.45f)).normalized;
+                Vector3 rThighDir = (-up + fwd * (-s * 0.45f)).normalized;
                 AimLimb(_lUpperLeg, _lLowerLeg, lThighDir);
                 AimLimb(_rUpperLeg, _rLowerLeg, rThighDir);
 
-                float lKnee = Mathf.Max(0f, -s) * 0.65f;
-                float rKnee = Mathf.Max(0f, s) * 0.65f;
+                float lKnee = Mathf.Max(0f, -s) * 0.55f;
+                float rKnee = Mathf.Max(0f, s) * 0.55f;
                 AimLimb(_lLowerLeg, _lFoot, (-up - fwd * lKnee).normalized);
                 AimLimb(_rLowerLeg, _rFoot, (-up - fwd * rKnee).normalized);
             }
@@ -592,8 +575,22 @@ namespace MonBazouCoop
                 AimLimb(_rLowerLeg, _rFoot, -up);
             }
 
-            // Руки (учитывая 1 руку / 2 руки для предметов)
-            if (_holdMode == 1 && _pose != PlayerPoseMode.Lying)
+            // Руки (руль / сидение / 1 рука / 2 руки / ходьба)
+            if (_pose == PlayerPoseMode.Driving)
+            {
+                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.65f + right * 0.18f).normalized);
+                AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.35f - right * 0.12f).normalized);
+                AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.55f - up * 0.65f - right * 0.18f).normalized);
+                AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.35f + right * 0.12f).normalized);
+            }
+            else if (_pose == PlayerPoseMode.Sitting)
+            {
+                AimLimb(_rUpperArm, _rLowerArm, (-up * 0.85f + fwd * 0.35f + right * 0.15f).normalized);
+                AimLimb(_rLowerArm, _rHand, (fwd * 0.82f - up * 0.45f - right * 0.15f).normalized);
+                AimLimb(_lUpperArm, _lLowerArm, (-up * 0.85f + fwd * 0.35f - right * 0.15f).normalized);
+                AimLimb(_lLowerArm, _lHand, (fwd * 0.82f - up * 0.45f + right * 0.15f).normalized);
+            }
+            else if (_holdMode == 1 && _pose != PlayerPoseMode.Lying)
             {
                 // Правая рука держит предмет, левая свободна
                 AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.75f + right * 0.1f).normalized);
