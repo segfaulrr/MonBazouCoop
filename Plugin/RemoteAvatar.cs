@@ -282,13 +282,24 @@ namespace MonBazouCoop
         private Animator _anim;
         private Transform _root;
         private Transform _bodyPivot;
-        private AnimationClip _idleClip;
         private PlayerPoseMode _pose = PlayerPoseMode.Idle;
         private PlayerPoseMode _appliedPose = (PlayerPoseMode)255;
         private byte _holdMode;
         private float _pitch;
         private float _yaw;
         private float _ikBlend;
+        private float _walkPhase;
+
+        private Transform _hips, _spine, _head;
+        private Transform _lUpperArm, _lLowerArm, _lHand;
+        private Transform _rUpperArm, _rLowerArm, _rHand;
+        private Transform _lUpperLeg, _lLowerLeg, _lFoot;
+        private Transform _rUpperLeg, _rLowerLeg, _rFoot;
+        private Vector3 _hipsBindLocalPos;
+        private Quaternion _hipsBindLocalRot;
+        private Quaternion _spineBindLocalRot;
+        private Quaternion _headBindLocalRot;
+        private bool _hasBindPose;
 
         private static readonly int HashIdle = Animator.StringToHash("Idle");
         private static readonly int HashWalk = Animator.StringToHash("Walking");
@@ -300,30 +311,32 @@ namespace MonBazouCoop
             _anim = anim;
             _root = root;
             _bodyPivot = bodyPivot;
-            FindIdleClip();
+            CacheBones();
             ResetToIdle();
         }
 
-        private void FindIdleClip()
+        private void CacheBones()
         {
-            if (_anim == null || _anim.runtimeAnimatorController == null) return;
-            try
-            {
-                foreach (var clip in _anim.runtimeAnimatorController.animationClips)
-                {
-                    if (clip == null) continue;
-                    string n = clip.name;
-                    if (n.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                        n.IndexOf("sit", StringComparison.OrdinalIgnoreCase) < 0 &&
-                        n.IndexOf("driv", StringComparison.OrdinalIgnoreCase) < 0 &&
-                        n.IndexOf("walk", StringComparison.OrdinalIgnoreCase) < 0)
-                    {
-                        _idleClip = clip;
-                        break;
-                    }
-                }
-            }
-            catch { }
+            if (_anim == null || !_anim.isHuman) return;
+            _hips = _anim.GetBoneTransform(HumanBodyBones.Hips);
+            _spine = _anim.GetBoneTransform(HumanBodyBones.Spine);
+            _head = _anim.GetBoneTransform(HumanBodyBones.Head);
+
+            _lUpperArm = _anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            _lLowerArm = _anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            _lHand = _anim.GetBoneTransform(HumanBodyBones.LeftHand);
+
+            _rUpperArm = _anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            _rLowerArm = _anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            _rHand = _anim.GetBoneTransform(HumanBodyBones.RightHand);
+
+            _lUpperLeg = _anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            _lLowerLeg = _anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+            _lFoot = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+
+            _rUpperLeg = _anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            _rLowerLeg = _anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+            _rFoot = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
         }
 
         private void ResetToIdle()
@@ -334,10 +347,16 @@ namespace MonBazouCoop
                 _anim.enabled = true;
                 _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 _anim.Rebind();
-                _anim.SetBool("isWalking", false);
-                _anim.SetBool("isDriving", false);
-                _anim.SetBool("isSitting", false);
                 _anim.Update(0f);
+                if (_hips != null)
+                {
+                    _hipsBindLocalPos = _hips.localPosition;
+                    _hipsBindLocalRot = _hips.localRotation;
+                }
+                if (_spine != null) _spineBindLocalRot = _spine.localRotation;
+                if (_head != null) _headBindLocalRot = _head.localRotation;
+                _hasBindPose = true;
+                _anim.enabled = false;
             }
             catch { }
         }
@@ -350,52 +369,143 @@ namespace MonBazouCoop
             _yaw = yaw;
 
             if (_anim == null || _pose == _appliedPose) return;
+            bool wasAnimatorDriven = _appliedPose == PlayerPoseMode.Sitting || _appliedPose == PlayerPoseMode.Driving;
+            bool nowAnimatorDriven = _pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving;
             _appliedPose = _pose;
 
             try
             {
-                _anim.enabled = true;
-                bool isWalk = _pose == PlayerPoseMode.Walking;
-                bool isDrive = _pose == PlayerPoseMode.Driving;
-                bool isSit = _pose == PlayerPoseMode.Sitting;
-
-                _anim.SetBool("isWalking", isWalk);
-                _anim.SetBool("isDriving", isDrive);
-                _anim.SetBool("isSitting", isSit);
-
-                int targetHash = isWalk ? HashWalk : (isDrive ? HashDrive : (isSit ? HashSit : HashIdle));
-                if (_anim.HasState(0, targetHash))
-                    _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
+                if (nowAnimatorDriven)
+                {
+                    _anim.enabled = true;
+                    _anim.SetBool("isWalking", false);
+                    _anim.SetBool("isDriving", _pose == PlayerPoseMode.Driving);
+                    _anim.SetBool("isSitting", _pose == PlayerPoseMode.Sitting);
+                    int targetHash = _pose == PlayerPoseMode.Driving ? HashDrive : HashSit;
+                    if (_anim.HasState(0, targetHash))
+                        _anim.CrossFadeInFixedTime(targetHash, 0.12f, 0);
+                }
+                else
+                {
+                    if (wasAnimatorDriven)
+                    {
+                        _anim.enabled = true;
+                        _anim.Rebind();
+                        _anim.Update(0f);
+                    }
+                    _anim.enabled = false;
+                }
             }
             catch { }
         }
 
         private void Update()
         {
-            if (_anim != null)
-            {
-                _anim.enabled = true;
-                _anim.SetBool("isWalking", _pose == PlayerPoseMode.Walking);
-                _anim.SetBool("isDriving", _pose == PlayerPoseMode.Driving);
-                _anim.SetBool("isSitting", _pose == PlayerPoseMode.Sitting);
-            }
+            if (_pose == PlayerPoseMode.Walking)
+                _walkPhase += Time.deltaTime * 7.5f;
+            else
+                _walkPhase = 0f;
+
             float target = (_holdMode > 0 && _pose != PlayerPoseMode.Lying && _pose != PlayerPoseMode.Driving) ? 1f : 0f;
             _ikBlend = Mathf.Lerp(_ikBlend, target, Time.deltaTime * 12f);
         }
 
         private void LateUpdate()
         {
-            if (_anim == null || _pose != PlayerPoseMode.Idle || _idleClip == null) return;
-            try
+            if (_anim == null || !_anim.isHuman || _root == null) return;
+            if (_pose == PlayerPoseMode.Sitting || _pose == PlayerPoseMode.Driving) return;
+
+            _anim.enabled = false;
+            ApplyProceduralStandingOrWalking();
+        }
+
+        private static void AimLimb(Transform bone, Transform child, Vector3 desiredWorldDir)
+        {
+            if (bone == null || child == null) return;
+            Vector3 cur = child.position - bone.position;
+            if (cur.sqrMagnitude < 0.0001f) return;
+            Quaternion q = Quaternion.FromToRotation(cur.normalized, desiredWorldDir.normalized);
+            bone.rotation = q * bone.rotation;
+        }
+
+        private void ApplyProceduralStandingOrWalking()
+        {
+            Vector3 fwd = _root.forward;
+            Vector3 right = _root.right;
+            Vector3 up = _root.up;
+
+            bool walking = _pose == PlayerPoseMode.Walking;
+            float s = walking ? Mathf.Sin(_walkPhase) : 0f;
+            float bob = walking ? Mathf.Abs(s) * 0.035f : Mathf.Sin(Time.time * 2.0f) * 0.006f;
+
+            if (_hasBindPose && _hips != null)
             {
-                var clips = _anim.GetCurrentAnimatorClipInfo(0);
-                if (clips == null || clips.Length == 0 || clips[0].clip != _idleClip)
-                {
-                    float len = Mathf.Max(0.1f, _idleClip.length);
-                    _idleClip.SampleAnimation(_anim.gameObject, Time.time % len);
-                }
+                _hips.localPosition = _hipsBindLocalPos + new Vector3(0f, bob, 0f);
+                _hips.localRotation = _hipsBindLocalRot;
             }
-            catch { }
+            if (_hasBindPose && _spine != null)
+            {
+                float breath = Mathf.Sin(Time.time * 2.0f) * 1.4f;
+                _spine.localRotation = _spineBindLocalRot * Quaternion.Euler(breath, 0f, 0f);
+            }
+
+            // Ноги
+            if (walking)
+            {
+                Vector3 lThighDir = (-up + fwd * (s * 0.52f)).normalized;
+                Vector3 rThighDir = (-up + fwd * (-s * 0.52f)).normalized;
+                AimLimb(_lUpperLeg, _lLowerLeg, lThighDir);
+                AimLimb(_rUpperLeg, _rLowerLeg, rThighDir);
+
+                float lKnee = Mathf.Max(0f, -s) * 0.65f;
+                float rKnee = Mathf.Max(0f, s) * 0.65f;
+                AimLimb(_lLowerLeg, _lFoot, (-up - fwd * lKnee).normalized);
+                AimLimb(_rLowerLeg, _rFoot, (-up - fwd * rKnee).normalized);
+            }
+            else
+            {
+                AimLimb(_lUpperLeg, _lLowerLeg, -up);
+                AimLimb(_lLowerLeg, _lFoot, -up);
+                AimLimb(_rUpperLeg, _rLowerLeg, -up);
+                AimLimb(_rLowerLeg, _rFoot, -up);
+            }
+
+            // Руки (учитывая 1 руку / 2 руки для предметов)
+            if (_holdMode == 1 && _pose != PlayerPoseMode.Lying)
+            {
+                // Правая рука держит предмет, левая свободна
+                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.55f - up * 0.75f + right * 0.1f).normalized);
+                AimLimb(_rLowerArm, _rHand, (fwd * 0.92f + up * 0.25f).normalized);
+
+                Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.35f)).normalized;
+                AimLimb(_lUpperArm, _lLowerArm, lArmDir);
+                AimLimb(_lLowerArm, _lHand, (-up * 0.90f + fwd * 0.25f).normalized);
+            }
+            else if (_holdMode == 2 && _pose != PlayerPoseMode.Lying)
+            {
+                // Обе руки держат большой предмет перед грудью
+                AimLimb(_rUpperArm, _rLowerArm, (fwd * 0.65f - up * 0.55f + right * 0.08f).normalized);
+                AimLimb(_rLowerArm, _rHand, (fwd * 0.85f + up * 0.2f - right * 0.35f).normalized);
+
+                AimLimb(_lUpperArm, _lLowerArm, (fwd * 0.65f - up * 0.55f - right * 0.08f).normalized);
+                AimLimb(_lLowerArm, _lHand, (fwd * 0.85f + up * 0.2f + right * 0.35f).normalized);
+            }
+            else
+            {
+                Vector3 rArmDir = (-up * 0.95f + right * 0.14f + fwd * (s * 0.38f)).normalized;
+                Vector3 lArmDir = (-up * 0.95f - right * 0.14f + fwd * (-s * 0.38f)).normalized;
+                AimLimb(_rUpperArm, _rLowerArm, rArmDir);
+                AimLimb(_rLowerArm, _rHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, s) * 0.28f)).normalized);
+                AimLimb(_lUpperArm, _lLowerArm, lArmDir);
+                AimLimb(_lLowerArm, _lHand, (-up * 0.88f + fwd * (0.20f + Mathf.Max(0f, -s) * 0.28f)).normalized);
+            }
+
+            // Голова смотрит по pitch
+            if (_hasBindPose && _head != null && _pose != PlayerPoseMode.Lying)
+            {
+                float clampedPitch = Mathf.Clamp(_pitch, -45f, 45f);
+                _head.localRotation = _headBindLocalRot * Quaternion.Euler(clampedPitch * 0.7f, 0f, 0f);
+            }
         }
 
         private void OnAnimatorIK(int layerIndex)
