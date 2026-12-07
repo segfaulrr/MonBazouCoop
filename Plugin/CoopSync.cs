@@ -22,6 +22,11 @@ namespace MonBazouCoop
         private readonly List<Vehicle_Door> _vehDoors = new List<Vehicle_Door>();
         private readonly List<Vehicle_Trunk> _vehTrunks = new List<Vehicle_Trunk>();
         private readonly List<Vehicle_Hood> _vehHoods = new List<Vehicle_Hood>();
+        private readonly List<EntreposageGarage_Door> _garageDoors = new List<EntreposageGarage_Door>();
+        private readonly List<Furniture_SwitchButton> _switches = new List<Furniture_SwitchButton>();
+        private readonly List<Furniture_Radio> _radios = new List<Furniture_Radio>();
+        private readonly List<Part_FuelDoor> _fuelDoors = new List<Part_FuelDoor>();
+        private readonly List<WoodSplitter> _splitters = new List<WoodSplitter>();
         private readonly Dictionary<int, bool> _doorStates = new Dictionary<int, bool>();
         private float _nextDoorScan;
         private float _nextVehicleScan;
@@ -53,6 +58,11 @@ namespace MonBazouCoop
             _vehDoors.Clear();
             _vehTrunks.Clear();
             _vehHoods.Clear();
+            _garageDoors.Clear();
+            _switches.Clear();
+            _radios.Clear();
+            _fuelDoors.Clear();
+            _splitters.Clear();
             _doorStates.Clear();
             _nextLookupTime = 0f;
             _nextDoorScan = 0f;
@@ -509,8 +519,25 @@ namespace MonBazouCoop
                 _vehTrunks.AddRange(UnityEngine.Object.FindObjectsOfType<Vehicle_Trunk>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
                 _vehHoods.Clear();
                 _vehHoods.AddRange(UnityEngine.Object.FindObjectsOfType<Vehicle_Hood>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _garageDoors.Clear();
+                _garageDoors.AddRange(UnityEngine.Object.FindObjectsOfType<EntreposageGarage_Door>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _switches.Clear();
+                _switches.AddRange(UnityEngine.Object.FindObjectsOfType<Furniture_SwitchButton>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _radios.Clear();
+                _radios.AddRange(UnityEngine.Object.FindObjectsOfType<Furniture_Radio>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _fuelDoors.Clear();
+                _fuelDoors.AddRange(UnityEngine.Object.FindObjectsOfType<Part_FuelDoor>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
+                _splitters.Clear();
+                _splitters.AddRange(UnityEngine.Object.FindObjectsOfType<WoodSplitter>().Where(d => d != null).OrderBy(d => GetPath(d.transform), StringComparer.Ordinal));
             }
             catch { }
+        }
+
+        private static bool ReadBoolField(object obj, string fieldName)
+        {
+            if (obj == null) return false;
+            var f = obj.GetType().GetField(fieldName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            return f != null && f.FieldType == typeof(bool) && (bool)f.GetValue(obj);
         }
 
         public void ScanAndSyncDoors(ICoopTransport net)
@@ -520,6 +547,11 @@ namespace MonBazouCoop
             SyncDoorList(net, 1, _vehDoors, d => d.Get_IsOpen);
             SyncDoorList(net, 2, _vehTrunks, d => d.Get_IsOpen);
             SyncDoorList(net, 3, _vehHoods, d => d.Get_IsOpen);
+            SyncDoorList(net, 4, _garageDoors, d => d.Get_IsDoorOpen);
+            SyncDoorList(net, 5, _switches, s => ReadBoolField(s, "isOn"));
+            SyncDoorList(net, 6, _radios, r => ReadBoolField(r, "isOn"));
+            SyncDoorList(net, 7, _fuelDoors, f => ReadBoolField(f, "isOpen"));
+            SyncDoorList(net, 8, _splitters, w => ReadBoolField(w, "isEngineRunning"));
         }
 
         private void SyncDoorList<T>(ICoopTransport net, byte kind, List<T> list, Func<T, bool> isOpenFn) where T : UnityEngine.Object
@@ -585,6 +617,42 @@ namespace MonBazouCoop
                     {
                         if (st.IsOpen) h.Open();
                         else h.Close();
+                    }
+                }
+                else if (st.Kind == 4 && st.Index >= 0 && st.Index < _garageDoors.Count)
+                {
+                    var g = _garageDoors[st.Index];
+                    if (g != null && g.Get_IsDoorOpen != st.IsOpen)
+                    {
+                        if (st.IsOpen) g.Door_Open();
+                        else g.Door_Close();
+                    }
+                }
+                else if (st.Kind == 5 && st.Index >= 0 && st.Index < _switches.Count)
+                {
+                    var s = _switches[st.Index];
+                    if (s != null && ReadBoolField(s, "isOn") != st.IsOpen)
+                        s.MouseDown();
+                }
+                else if (st.Kind == 6 && st.Index >= 0 && st.Index < _radios.Count)
+                {
+                    var r = _radios[st.Index];
+                    if (r != null && ReadBoolField(r, "isOn") != st.IsOpen)
+                        r.Button_Power();
+                }
+                else if (st.Kind == 7 && st.Index >= 0 && st.Index < _fuelDoors.Count)
+                {
+                    var f = _fuelDoors[st.Index];
+                    if (f != null && ReadBoolField(f, "isOpen") != st.IsOpen)
+                        f.MouseDown();
+                }
+                else if (st.Kind == 8 && st.Index >= 0 && st.Index < _splitters.Count)
+                {
+                    var w = _splitters[st.Index];
+                    if (w != null && ReadBoolField(w, "isEngineRunning") != st.IsOpen)
+                    {
+                        if (st.IsOpen) w.StartEngine();
+                        else w.KillSwitchOn();
                     }
                 }
             }
