@@ -494,8 +494,6 @@ namespace MonBazouCoop
                 _hips.localPosition = _hipsBindLocalPos + new Vector3(0f, bob, 0f);
                 _hips.localRotation = _hipsBindLocalRot;
             }
-            if (_hips != null && _spine != null)
-                AimLimb(_hips, _spine, up);
             if (_hasBindPose && _spine != null)
             {
                 float breath = Mathf.Sin(Time.time * 2.0f) * 1.4f;

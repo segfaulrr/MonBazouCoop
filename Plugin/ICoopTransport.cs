@@ -17,6 +17,8 @@ namespace MonBazouCoop
         ConcurrentQueue<bool> IncomingWakeUps { get; }
         ConcurrentQueue<RemoteItemSync> IncomingItems { get; }
         ConcurrentQueue<RemoteDoorState> IncomingDoors { get; }
+        ConcurrentQueue<RemotePlantState> IncomingPlants { get; }
+        ConcurrentQueue<RemoteSugarShackState> IncomingSugarShack { get; }
 
         void Start(CoopConfig cfg);
         void Stop();
@@ -30,6 +32,8 @@ namespace MonBazouCoop
         void SendWorldSync(int hour, int minute, int cash, int day, int weatherIdx);
         void SendItemSync(string prefab, Vector3 prevPos, Vector3 pos, Quaternion rot);
         void SendDoorState(byte kind, int idx, bool isOpen);
+        void SendPlantSync(RemotePlantState st);
+        void SendSugarShackSync(RemoteSugarShackState st);
         void SendChat(string text);
         void SendGiftCash(int amount);
         void SendWakeUp();

@@ -44,6 +44,8 @@ namespace MonBazouCoop
         public ConcurrentQueue<bool> IncomingWakeUps { get; } = new ConcurrentQueue<bool>();
         public ConcurrentQueue<RemoteItemSync> IncomingItems { get; } = new ConcurrentQueue<RemoteItemSync>();
         public ConcurrentQueue<RemoteDoorState> IncomingDoors { get; } = new ConcurrentQueue<RemoteDoorState>();
+        public ConcurrentQueue<RemotePlantState> IncomingPlants { get; } = new ConcurrentQueue<RemotePlantState>();
+        public ConcurrentQueue<RemoteSugarShackState> IncomingSugarShack { get; } = new ConcurrentQueue<RemoteSugarShackState>();
 
         public static bool EnsureSteamInitialized()
         {
@@ -310,6 +312,14 @@ namespace MonBazouCoop
                     IncomingDoors.Enqueue(CoopPackets.ReadDoorState(br));
                     break;
 
+                case PacketType.PlantSync:
+                    IncomingPlants.Enqueue(CoopPackets.ReadPlantSync(br));
+                    break;
+
+                case PacketType.SugarShackSync:
+                    IncomingSugarShack.Enqueue(CoopPackets.ReadSugarShackSync(br));
+                    break;
+
                 case PacketType.Chat:
                     IncomingChats.Enqueue(br.ReadString());
                     break;
@@ -354,6 +364,12 @@ namespace MonBazouCoop
 
         public void SendDoorState(byte kind, int idx, bool isOpen)
             => SendRaw(CoopPackets.BuildDoorState(kind, idx, isOpen), true);
+
+        public void SendPlantSync(RemotePlantState st)
+            => SendRaw(CoopPackets.BuildPlantSync(st), true);
+
+        public void SendSugarShackSync(RemoteSugarShackState st)
+            => SendRaw(CoopPackets.BuildSugarShackSync(st), false);
 
         public void SendChat(string text)
             => SendRaw(CoopPackets.BuildChat(text), true);

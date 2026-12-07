@@ -16,7 +16,36 @@ namespace MonBazouCoop
         Bye = 8,
         WakeUp = 9,
         ItemSync = 10,
-        DoorState = 11
+        DoorState = 11,
+        PlantSync = 12,
+        SugarShackSync = 13
+    }
+
+    public struct RemotePlantState
+    {
+        public int Index;
+        public int SeedsType;
+        public int WateredTick;
+        public bool IsInfested;
+        public bool IsFertilized;
+        public float GrowPercent;
+        public bool ReadyToHarvest;
+    }
+
+    public struct RemoteSugarShackState
+    {
+        public int SlabAmountOnPalette;
+        public bool SlabBuilt;
+        public int WaterTank;
+        public int WaterEvap;
+        public int SyrupLevel;
+        public float FirePower;
+        public float WaterTemp;
+        public bool ValveTankToEvap;
+        public bool ValveSyrupToBarril;
+        public bool AutoHeater;
+        public bool OutsidePump;
+        public int LidsAmount;
     }
 
     public struct RemoteDoorState
@@ -201,6 +230,74 @@ namespace MonBazouCoop
                 Kind = br.ReadByte(),
                 Index = br.ReadInt32(),
                 IsOpen = br.ReadBoolean()
+            };
+        }
+
+        public static byte[] BuildPlantSync(RemotePlantState p)
+        {
+            using var ms = new MemoryStream();
+            using var bw = new BinaryWriter(ms, Encoding.UTF8);
+            bw.Write((byte)PacketType.PlantSync);
+            bw.Write(p.Index);
+            bw.Write(p.SeedsType);
+            bw.Write(p.WateredTick);
+            bw.Write(p.IsInfested);
+            bw.Write(p.IsFertilized);
+            bw.Write(p.GrowPercent);
+            bw.Write(p.ReadyToHarvest);
+            return ms.ToArray();
+        }
+
+        public static RemotePlantState ReadPlantSync(BinaryReader br)
+        {
+            return new RemotePlantState
+            {
+                Index = br.ReadInt32(),
+                SeedsType = br.ReadInt32(),
+                WateredTick = br.ReadInt32(),
+                IsInfested = br.ReadBoolean(),
+                IsFertilized = br.ReadBoolean(),
+                GrowPercent = br.ReadSingle(),
+                ReadyToHarvest = br.ReadBoolean()
+            };
+        }
+
+        public static byte[] BuildSugarShackSync(RemoteSugarShackState s)
+        {
+            using var ms = new MemoryStream();
+            using var bw = new BinaryWriter(ms, Encoding.UTF8);
+            bw.Write((byte)PacketType.SugarShackSync);
+            bw.Write(s.SlabAmountOnPalette);
+            bw.Write(s.SlabBuilt);
+            bw.Write(s.WaterTank);
+            bw.Write(s.WaterEvap);
+            bw.Write(s.SyrupLevel);
+            bw.Write(s.FirePower);
+            bw.Write(s.WaterTemp);
+            bw.Write(s.ValveTankToEvap);
+            bw.Write(s.ValveSyrupToBarril);
+            bw.Write(s.AutoHeater);
+            bw.Write(s.OutsidePump);
+            bw.Write(s.LidsAmount);
+            return ms.ToArray();
+        }
+
+        public static RemoteSugarShackState ReadSugarShackSync(BinaryReader br)
+        {
+            return new RemoteSugarShackState
+            {
+                SlabAmountOnPalette = br.ReadInt32(),
+                SlabBuilt = br.ReadBoolean(),
+                WaterTank = br.ReadInt32(),
+                WaterEvap = br.ReadInt32(),
+                SyrupLevel = br.ReadInt32(),
+                FirePower = br.ReadSingle(),
+                WaterTemp = br.ReadSingle(),
+                ValveTankToEvap = br.ReadBoolean(),
+                ValveSyrupToBarril = br.ReadBoolean(),
+                AutoHeater = br.ReadBoolean(),
+                OutsidePump = br.ReadBoolean(),
+                LidsAmount = br.ReadInt32()
             };
         }
 

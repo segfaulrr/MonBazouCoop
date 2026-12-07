@@ -31,6 +31,7 @@ namespace MonBazouCoop
         private float _nextRoundRobinVeh;
         private float _nextItemSync;
         private float _nextDoorSync;
+        private float _nextPlantShackSync;
         private float _sleepWakeCooldown;
         private float _menuWaitTimer;
         private bool _autoContinued;
@@ -192,6 +193,12 @@ namespace MonBazouCoop
             while (_net.IncomingDoors.TryDequeue(out var dst))
                 _sync.ApplyRemoteDoor(dst);
 
+            while (_net.IncomingPlants.TryDequeue(out var pst))
+                _sync.ApplyRemotePlant(pst);
+
+            while (_net.IncomingSugarShack.TryDequeue(out var sst))
+                _sync.ApplyRemoteSugarShack(sst);
+
             while (_net.IncomingWorldSync.TryDequeue(out var ws))
             {
                 if (_cfg.Mode == CoopMode.Client)
@@ -254,6 +261,13 @@ namespace MonBazouCoop
             {
                 _nextDoorSync = now + 0.15f;
                 _sync.ScanAndSyncDoors(_net);
+            }
+
+            if (_net.IsConnected && now >= _nextPlantShackSync)
+            {
+                _nextPlantShackSync = now + 0.5f;
+                _sync.ScanAndSyncPlants(_net);
+                _sync.ScanAndSyncSugarShack(_net);
             }
 
             if (_net.IsConnected && _cfg.Mode == CoopMode.Host && now >= _nextWorldSend)

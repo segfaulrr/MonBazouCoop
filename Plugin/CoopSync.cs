@@ -27,8 +27,14 @@ namespace MonBazouCoop
         private readonly List<Furniture_Radio> _radios = new List<Furniture_Radio>();
         private readonly List<Part_FuelDoor> _fuelDoors = new List<Part_FuelDoor>();
         private readonly List<WoodSplitter> _splitters = new List<WoodSplitter>();
+        private readonly List<Garden_DirtPatch> _plants = new List<Garden_DirtPatch>();
+        private readonly Dictionary<int, string> _plantHashes = new Dictionary<int, string>();
         private readonly Dictionary<int, bool> _doorStates = new Dictionary<int, bool>();
+        private SugarShack _sugarShack;
+        private SugarShack_SlabBuild _slabBuild;
+        private string _lastShackHash = "";
         private float _nextDoorScan;
+        private float _nextPlantScan;
         private float _nextVehicleScan;
         private float _nextItemScan;
         private int _vehicleSyncCursor;
@@ -63,9 +69,15 @@ namespace MonBazouCoop
             _radios.Clear();
             _fuelDoors.Clear();
             _splitters.Clear();
+            _plants.Clear();
+            _plantHashes.Clear();
             _doorStates.Clear();
+            _sugarShack = null;
+            _slabBuild = null;
+            _lastShackHash = "";
             _nextLookupTime = 0f;
             _nextDoorScan = 0f;
+            _nextPlantScan = 0f;
             _nextVehicleScan = 0f;
             _nextItemScan = 0f;
             _vehicleSyncCursor = 0;
@@ -654,6 +666,169 @@ namespace MonBazouCoop
                         if (st.IsOpen) w.StartEngine();
                         else w.KillSwitchOn();
                     }
+                }
+            }
+            catch { }
+        }
+
+        private void RefreshPlantsIfNeeded()
+        {
+            if (Time.unscaledTime < _nextPlantScan && _plants.Count > 0) return;
+            _nextPlantScan = Time.unscaledTime + 5.0f;
+            try
+            {
+                _plants.Clear();
+                _plants.AddRange(UnityEngine.Object.FindObjectsOfType<Garden_DirtPatch>().Where(p => p != null).OrderBy(p => GetPath(p.transform), StringComparer.Ordinal));
+                if (_sugarShack == null) _sugarShack = UnityEngine.Object.FindObjectOfType<SugarShack>();
+                if (_slabBuild == null) _slabBuild = UnityEngine.Object.FindObjectOfType<SugarShack_SlabBuild>();
+            }
+            catch { }
+        }
+
+        private static float ReadFloatField(object obj, string fieldName)
+        {
+            if (obj == null) return 0f;
+            var f = obj.GetType().GetField(fieldName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            return f != null && f.FieldType == typeof(float) ? (float)f.GetValue(obj) : 0f;
+        }
+
+        private static void WriteField(object obj, string fieldName, object val)
+        {
+            if (obj == null) return;
+            var f = obj.GetType().GetField(fieldName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (f != null) f.SetValue(obj, val);
+        }
+
+        public void ScanAndSyncPlants(ICoopTransport net)
+        {
+            RefreshPlantsIfNeeded();
+            for (int i = 0; i < _plants.Count; i++)
+            {
+                var p = _plants[i];
+                if (p == null) continue;
+                int seeds = p.Get_IntSeedsType;
+                int water = p.Get_WateredTick;
+                bool inf = p.Get_isInfested;
+                bool fert = p.Get_isFertilized;
+                float grow = p.Get_GrowPercent;
+                bool ready = p.Get_AlreadyFullyGrown || ReadBoolField(p, "ReadyToHarvest");
+
+                string h = $"{seeds}|{water}|{inf}|{fert}|{Mathf.RoundToInt(grow * 100)}|{ready}";
+                if (_plantHashes.TryGetValue(i, out string prev))
+                {
+                    if (prev != h)
+                    {
+                        _plantHashes[i] = h;
+                        net.SendPlantSync(new RemotePlantState
+                        {
+                            Index = i,
+                            SeedsType = seeds,
+                            WateredTick = water,
+                            IsInfested = inf,
+                            IsFertilized = fert,
+                            GrowPercent = grow,
+                            ReadyToHarvest = ready
+                        });
+                    }
+                }
+                else
+                {
+                    _plantHashes[i] = h;
+                }
+            }
+        }
+
+        public void ApplyRemotePlant(RemotePlantState st)
+        {
+            RefreshPlantsIfNeeded();
+            if (st.Index < 0 || st.Index >= _plants.Count) return;
+            var p = _plants[st.Index];
+            if (p == null) return;
+
+            _plantHashes[st.Index] = $"{st.SeedsType}|{st.WateredTick}|{st.IsInfested}|{st.IsFertilized}|{Mathf.RoundToInt(st.GrowPercent * 100)}|{st.ReadyToHarvest}";
+            try
+            {
+                if (st.SeedsType <= 0 && p.Get_IntSeedsType > 0)
+                {
+                    p.RemovePlantFromShovel();
+                    return;
+                }
+
+                var data = new GardenData_Patch(p)
+                {
+                    SeedsType = st.SeedsType,
+                    IsWatered = st.WateredTick > 0,
+                    WateredTick = st.WateredTick,
+                    IsInfested = st.IsInfested,
+                    IsFertilized = st.IsFertilized,
+                    GrowPercent = st.GrowPercent,
+                    AlreadyFullyGrown = st.ReadyToHarvest || st.GrowPercent >= 1f
+                };
+                p.LoadSystem(data);
+            }
+            catch { }
+        }
+
+        public void ScanAndSyncSugarShack(ICoopTransport net)
+        {
+            RefreshPlantsIfNeeded();
+            if (_sugarShack == null && _slabBuild == null) return;
+
+            var st = new RemoteSugarShackState
+            {
+                SlabAmountOnPalette = _slabBuild != null ? _slabBuild.GetAmountOnPalette : 0,
+                SlabBuilt = _slabBuild != null && ReadBoolField(_slabBuild, "isBuildCoroutineStarted"),
+                WaterTank = _sugarShack != null ? _sugarShack.Get_WaterLevel_Tank : 0,
+                WaterEvap = _sugarShack != null ? _sugarShack.Get_WaterLevel_Evaporator : 0,
+                SyrupLevel = _sugarShack != null ? _sugarShack.Get_SyrupLevel : 0,
+                FirePower = _sugarShack != null ? ReadFloatField(_sugarShack, "FirePower") : 0f,
+                WaterTemp = _sugarShack != null ? ReadFloatField(_sugarShack, "WaterTempInEvap") : 0f,
+                ValveTankToEvap = _sugarShack != null && _sugarShack.Get_Valve_TankToEvap,
+                ValveSyrupToBarril = _sugarShack != null && ReadBoolField(_sugarShack, "Valve_SyrupToBarril"),
+                AutoHeater = _sugarShack != null && _sugarShack.Get_isAutoElectricHeaterOn,
+                OutsidePump = _sugarShack != null && _sugarShack.Get_isOutsidePumpOn,
+                LidsAmount = _sugarShack != null ? _sugarShack.Get_CrimpingMachine_LidsAmount : 0
+            };
+
+            string h = $"{st.SlabAmountOnPalette}|{st.SlabBuilt}|{st.WaterTank}|{st.WaterEvap}|{st.SyrupLevel}|{Mathf.RoundToInt(st.FirePower)}|{Mathf.RoundToInt(st.WaterTemp)}|{st.ValveTankToEvap}|{st.ValveSyrupToBarril}|{st.AutoHeater}|{st.OutsidePump}|{st.LidsAmount}";
+            if (!string.IsNullOrEmpty(_lastShackHash) && _lastShackHash != h)
+            {
+                _lastShackHash = h;
+                net.SendSugarShackSync(st);
+            }
+            else if (string.IsNullOrEmpty(_lastShackHash))
+            {
+                _lastShackHash = h;
+            }
+        }
+
+        public void ApplyRemoteSugarShack(RemoteSugarShackState st)
+        {
+            RefreshPlantsIfNeeded();
+            _lastShackHash = $"{st.SlabAmountOnPalette}|{st.SlabBuilt}|{st.WaterTank}|{st.WaterEvap}|{st.SyrupLevel}|{Mathf.RoundToInt(st.FirePower)}|{Mathf.RoundToInt(st.WaterTemp)}|{st.ValveTankToEvap}|{st.ValveSyrupToBarril}|{st.AutoHeater}|{st.OutsidePump}|{st.LidsAmount}";
+            try
+            {
+                if (_slabBuild != null)
+                {
+                    if (st.SlabBuilt && !ReadBoolField(_slabBuild, "isBuildCoroutineStarted"))
+                        _slabBuild.LoadAndShackIsAlreadyBuilt();
+                    else if (st.SlabAmountOnPalette > _slabBuild.GetAmountOnPalette)
+                        _slabBuild.Load_SpawnLogs(st.SlabAmountOnPalette);
+                }
+
+                if (_sugarShack != null)
+                {
+                    _sugarShack.Get_WaterLevel_Tank = st.WaterTank;
+                    _sugarShack.Get_WaterLevel_Evaporator = st.WaterEvap;
+                    _sugarShack.Get_SyrupLevel = st.SyrupLevel;
+                    WriteField(_sugarShack, "FirePower", st.FirePower);
+                    WriteField(_sugarShack, "WaterTempInEvap", st.WaterTemp);
+                    _sugarShack.Get_Valve_TankToEvap = st.ValveTankToEvap;
+                    WriteField(_sugarShack, "Valve_SyrupToBarril", st.ValveSyrupToBarril);
+                    _sugarShack.Get_isAutoElectricHeaterOn = st.AutoHeater;
+                    _sugarShack.Get_isOutsidePumpOn = st.OutsidePump;
+                    _sugarShack.Get_CrimpingMachine_LidsAmount = st.LidsAmount;
+                    _sugarShack.UpdateFluidLevel();
                 }
             }
             catch { }
